@@ -1,0 +1,307 @@
+Name,Online_Name,Description,Short_Code,Short_Code_2,Sap_Code,HSN_Code,Parent_Category,Category,Category_online_display,Price,Attributes,Goods_Services,Unit,is_Self_Item_Recipe,minimum_stock_level,at_par_stock_level,Rank,Packing_Charges,Allow_Decimal_Qty,Addon_Group_Name,Addon_Group_Selection,Addon_Group_Min,Addon_Group_Max,Variation_group_name,Variation,Variation_Price,Variation_Sap_Code,Variation_Packing_Charges,Variation,Variation_Price,Variation_Sap_Code,Variation_Packing_Charges
+"Fresh Farm Pizza","Fresh Farm Pizza",,1,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,170,,0,"Cheese Brust",200,,0
+"American Pizza","American Pizza",,2,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,170,,0,"Cheese Brust",200,,0
+"Veg Cheese Pizza","Veg Cheese Pizza",,3,,,,,Pizza,,0,veg,services,,0,,,1,0,Yes,,,,,Customisation,Regular,160,,0,"Cheese Brust",190,,0
+"Margherita Pizza","Margherita Pizza",,4,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,160,,0,"Cheese Brust",190,,0
+"Spicy Capsicum","Spicy Capsicum",,5,,,,,Pizza,,0,veg,services,,0,,,1,0,Yes,,,,,Customisation,Regular,160,,0,"Cheese Brust",190,,0
+"Cheese Pizza","Cheese Pizza",,6,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,160,,0,"Cheese Brust",190,,0
+"Paneer Makhani Pizza","Paneer Makhani Pizza",,7,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,190,,0,"Cheese Brust",220,,0
+"Paneer Capsicum Pizza","Paneer Capsicum Pizza",,8,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,150,,0,"Cheese Brust",180,,0
+"Italian Pizza","Italian Pizza",,9,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,170,,0,"Cheese Brust",200,,0
+"Mexican Pizza","Mexican Pizza",,10,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,180,,0,"Cheese Brust",210,,0
+"Paneer Cheese Pizza","Paneer Cheese Pizza",,11,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,180,,0,"Cheese Brust",210,,0
+"Ram Special Pizza","Ram Special Pizza",,12,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,200,,0,"Cheese Brust",230,,0
+"Paneer Corn Pizza","Paneer Corn Pizza",,13,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,180,,0,"Cheese Brust",210,,0
+"Tandoor Paneer Pizza","Tandoor Paneer Pizza",,14,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,190,,0,"Cheese Brust",220,,0
+"Paneer Bhurji Pizza","Paneer Bhurji Pizza",,15,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,160,,0,"Cheese Brust",200,,0
+"Butter Vadapav","Butter Vadapav",,41,,,,,"Special Food",,30,veg,,,0,,,1,0,Yes,,,,
+"Butter Dabeli","Butter Dabeli",,43,,,,,"Special Food",,30,veg,,,0,,,1,0,Yes,,,,
+"Plain Maggi","Plain Maggi",,44,,,,,"Special Food",,40,veg,,,0,,,1,0,Yes,,,,
+"Veg Maggi","Veg Maggi",,45,,,,,"Special Food",,50,veg,,,0,,,1,0,Yes,,,,
+"Cheese Maggi","Cheese Maggi",,46,,,,,"Special Food",,70,veg,,,0,,,1,0,Yes,,,,
+"Peri Peri Masala Maggi","Peri Peri Masala Maggi",,47,,,,,"Special Food",,90,veg,,,0,,,1,0,Yes,,,,
+"Cheese Garlic Bread","Cheese Garlic Bread",,48,,,,,"Special Food",,80,veg,,,0,,,1,0,Yes,,,,
+"Monster Garlic Bread","Monster Garlic Bread",,50,,,,,"Special Food",,180,veg,,,0,,,1,0,Yes,,,,
+"Garlic Bread With Corn","Garlic Bread With Corn",,51,,,,,"Special Food",,100,veg,,,0,,,1,0,Yes,,,,
+"Frenchfries (200G)","Frenchfries (200G)",,52,,,,,"Special Food",,70,veg,,,0,,,1,0,Yes,,,,
+"Paneer Masala Hotdog","Paneer Masala Hotdog",,53,,,,,"Special Food",,80,veg,,,0,,,1,0,Yes,,,,
+"Aloo Tikki Burger","Aloo Tikki Burger",,54,,,,,Burger,,70,veg,,,0,,,1,0,Yes,,,,
+"Aloo Tikki Cheese Burger","Aloo Tikki Cheese Burger",,55,,,,,Burger,,80,veg,,,0,,,1,0,Yes,,,,
+"Paneer Burger","Paneer Burger",,56,,,,,Burger,,90,veg,,,0,,,1,0,Yes,,,,
+"Double Cheese Burger","Double Cheese Burger",,57,,,,,Burger,,110,veg,,,0,,,1,0,Yes,,,,
+"Manchurian Gravy","Manchurian Gravy",,58,,,,,Chinese,,120,veg,,,0,,,1,0,Yes,,,,
+"Chinese Bhel","Chinese Bhel",,59,,,,,Chinese,,120,veg,,,0,,,1,0,Yes,,,,
+"Bombay Bhel","Bombay Bhel",,60,,,,,Chinese,,120,veg,,,0,,,1,0,Yes,,,,
+"Manchurian Semi Gravy","Manchurian Semi Gravy",,61,,,,,Chinese,,130,veg,,,0,,,1,0,Yes,,,,
+"Manchurian Dry","Manchurian Dry",,62,,,,,Chinese,,130,veg,,,0,,,1,0,Yes,,,,
+"Veg Crispy","Veg Crispy",,63,,,,,Chinese,,150,veg,,,0,,,1,0,Yes,,,,
+"Honey Chili Potatoes","Honey Chili Potatoes",,64,,,,,Chinese,,150,veg,,,0,,,1,0,Yes,,,,
+"Dragon Potato","Dragon Potato",,65,,,,,Chinese,,150,veg,,,0,,,1,0,Yes,,,,
+"Veg Lolipop","Veg Lolipop",,66,,,,,Chinese,,200,veg,,,0,,,1,0,Yes,,,,
+"Chinese Combo","Chinese Combo",,67,,,,,Chinese,,200,veg,services,,0,,,1,0,Yes,,,,
+"Veg Spring Roll","Veg Spring Roll",,68,,,,,Chinese,,220,veg,,,0,,,1,0,Yes,,,,
+"Babycorn Chilli Dry","Babycorn Chilli Dry",,69,,,,,Chinese,,170,veg,,,0,,,1,0,Yes,,,,
+"Paneer Chilli Gravy","Paneer Chilli Gravy",,70,,,,,Chinese,,180,veg,,,0,,,1,0,Yes,,,,
+"Paneer Chilli Dry","Paneer Chilli Dry",,71,,,,,Chinese,,200,veg,,,0,,,1,0,Yes,,,,
+"Dragon Roll","Dragon Roll",,72,,,,,Chinese,,200,veg,,,0,,,1,0,Yes,,,,
+"Diamond Paneer","Diamond Paneer",,73,,,,,Chinese,,180,veg,,,0,,,1,0,Yes,,,,
+"Paneer 65","Paneer 65",,74,,,,,Chinese,,190,veg,,,0,,,1,0,Yes,,,,
+"Shanghai Paneer","Shanghai Paneer",,75,,,,,Chinese,,190,veg,,,0,,,1,0,Yes,,,,
+"Cheese Stick Paneer","Cheese Stick Paneer",,76,,,,,Chinese,,220,veg,,,0,,,1,0,Yes,,,,
+"Chinese Sizzler","Chinese Sizzler",,77,,,,,Chinese,,300,veg,,,0,,,1,0,Yes,,,,
+"Hakka Noodles","Hakka Noodles",,78,,,,,Noodles,,130,veg,,,0,,,1,0,Yes,,,,
+"Manchurian Noodles","Manchurian Noodles",,79,,,,,Noodles,,130,veg,,,0,,,1,0,Yes,,,,
+"Schezwan Noodles","Schezwan Noodles",,80,,,,,Noodles,,140,veg,,,0,,,1,0,Yes,,,,
+"Chili Garlic Noodles","Chili Garlic Noodles",,81,,,,,Noodles,,140,veg,,,0,,,1,0,Yes,,,,
+"Singapore Noodles","Singapore Noodles",,82,,,,,Noodles,,140,veg,,,0,,,1,0,Yes,,,,
+"Veg Fried Rice","Veg Fried Rice",,83,,,,,Rice,,130,veg,,,0,,,1,0,Yes,,,,
+"Schezwan Fried Rice","Schezwan Fried Rice",,84,,,,,Rice,,140,veg,,,0,,,1,0,Yes,,,,
+"Manchurian Fried Rice","Manchurian Fried Rice",,85,,,,,Rice,,140,veg,,,0,,,1,0,Yes,,,,
+"Singapore Rice","Singapore Rice",,86,,,,,Rice,,140,veg,,,0,,,1,0,Yes,,,,
+"Paneer Fried Rice","Paneer Fried Rice",,87,,,,,Rice,,150,veg,,,0,,,1,0,Yes,,,,
+"Triple Rice","Triple Rice",,88,,,,,Rice,,180,veg,,,0,,,1,0,Yes,,,,
+"Manchow Soup","Manchow Soup",,89,,,,,Soup,,80,veg,,,0,,,1,0,Yes,,,,
+"Tomato Soup","Tomato Soup",,90,,,,,Soup,,80,veg,,,0,,,1,0,Yes,,,,
+"Lemon Coriander Soup","Lemon Coriander Soup",,91,,,,,Soup,,80,veg,,,0,,,1,0,Yes,,,,
+"Sweet Corn Soup","Sweet Corn Soup",,92,,,,,Soup,,80,veg,,,0,,,1,0,Yes,,,,
+"Dal Fry","Dal Fry",,110,,,,,Dal,,90,veg,,,0,,,1,0,Yes,,,,
+"Dal Tadka","Dal Tadka",,111,,,,,Dal,,110,veg,,,0,,,1,0,Yes,,,,
+"Veg Kofta","Veg Kofta",,133,,,,,Kofta,,150,veg,,,0,,,1,0,Yes,,,,
+"Paneer Kofta","Paneer Kofta",,134,,,,,Kofta,,170,veg,,,0,,,1,0,Yes,,,,
+"Cheese Kofta","Cheese Kofta",,135,,,,,Kofta,,170,veg,,,0,,,1,0,Yes,,,,
+"Nargisi Kofta","Nargisi Kofta",,136,,,,,Kofta,,170,veg,,,0,,,1,0,Yes,,,,
+"Steam Rice","Steam Rice",,137,,,,,"Rice & Briyani",,80,veg,,,0,,,1,0,Yes,,,,
+"Jeera Rice","Jeera Rice",,138,,,,,"Rice & Briyani",,110,veg,,,0,,,1,0,Yes,,,,
+"Veg Pulao","Veg Pulao",,139,,,,,"Rice & Briyani",,120,veg,,,0,,,1,0,Yes,,,,
+"Veg Biryani","Veg Biryani",,140,,,,,"Rice & Briyani",,160,veg,,,0,,,1,0,Yes,,,,
+"Veg Hyderabadi Biryani","Veg Hyderabadi Biryani",,141,,,,,"Rice & Briyani",,170,veg,,,0,,,1,0,Yes,,,,
+"Dum Biryani","Dum Biryani",,142,,,,,"Rice & Briyani",,200,veg,,,0,,,1,0,Yes,,,,
+"Ram Special Biryani","Ram Special Biryani",,143,,,,,"Rice & Briyani",,210,veg,,,0,,,1,0,Yes,,,,
+"Plain Roti","Plain Roti",,144,,,,,Roti/Naan,,10,veg,,,0,,,1,0,Yes,,,,
+"Butter Roti","Butter Roti",,145,,,,,Roti/Naan,,15,veg,,,0,,,1,0,Yes,,,,
+"Plain Tandoori Roti","Plain Tandoori Roti",,146,,,,,Roti/Naan,,25,veg,,,0,,,1,0,Yes,,,,
+"Tandoori Butter Roti","Tandoori Butter Roti",,147,,,,,Roti/Naan,,30,veg,,,0,,,1,0,Yes,,,,
+"Plain Naan","Plain Naan",,148,,,,,Roti/Naan,,45,veg,,,0,,,1,0,Yes,,,,
+"Butter Naan","Butter Naan",,149,,,,,Roti/Naan,,50,veg,,,0,,,1,0,Yes,,,,
+"Butter Kulcha","Butter Kulcha",,150,,,,,Roti/Naan,,60,veg,,,0,,,1,0,Yes,,,,
+"Garlic Naan","Garlic Naan",,151,,,,,Roti/Naan,,70,veg,,,0,,,1,0,Yes,,,,
+"Cheese Naan","Cheese Naan",,152,,,,,Roti/Naan,,80,veg,,,0,,,1,0,Yes,,,,
+"Aloo Paratha","Aloo Paratha",,153,,,,,Roti/Naan,,50,veg,,,0,,,1,0,Yes,,,,
+"Vanilla Milk Shake","Vanilla Milk Shake",,154,,,,,Shakes,,60,veg,,,0,,,1,0,Yes,,,,
+"Strawberry Milk Shake","Strawberry Milk Shake",,155,,,,,Shakes,,70,veg,,,0,,,1,0,Yes,,,,
+"Mango Milk Shake","Mango Milk Shake",,156,,,,,Shakes,,70,veg,,,0,,,1,0,Yes,,,,
+"Chocolate Milk Shake","Chocolate Milk Shake",,157,,,,,Shakes,,80,veg,,,0,,,1,0,Yes,,,,
+"Kitkat Milk Shake","Kitkat Milk Shake",,158,,,,,Shakes,,80,veg,,,0,,,1,0,Yes,,,,
+"Oreo Milk Shake","Oreo Milk Shake",,159,,,,,Shakes,,70,veg,,,0,,,1,0,Yes,,,,
+"Classic Cold Coffee","Classic Cold Coffee",,160,,,,,"Cold Coffee",,80,veg,,,0,,,1,0,Yes,,,,
+"Pineapple Mojito","Pineapple Mojito",,161,,,,,Mojito,,70,veg,,,0,,,1,0,Yes,,,,
+"Blue Lagoon Mojito","Blue Lagoon Mojito",,162,,,,,Mojito,,100,veg,services,,0,,,1,0,Yes,,,,
+"Virgin Moito","Virgin Moito",,163,,,,,Mojito,,120,veg,,,0,,,1,0,Yes,,,,
+"Green Mint Moito","green mint moito",,164,,,,,Mojito,,100,veg,,,0,,,1,0,Yes,,,,
+"Lavender Blueberry Moito","Lavender Blueberry Moito",,165,,,,,Mojito,,120,veg,,,0,,,1,0,Yes,,,,
+"Watermelon Cooler","Watermelon Cooler",,166,,,,,Mojito,,80,veg,,,0,,,1,0,Yes,,,,
+"Strawberry Fizz","strawberry fizz",,167,,,,,Mojito,,120,veg,,,0,,,1,0,Yes,,,,
+"Green Sea","green sea",,168,,,,,Mojito,,140,veg,,,0,,,1,0,Yes,,,,
+"Adam's Apple","adam's apple",,169,,,,,Mojito,,150,veg,,,0,,,1,0,Yes,,,,
+"Berry Blast","berry blast",,170,,,,,Mojito,,130,veg,,,0,,,1,0,Yes,,,,
+"Thums Up (200ml)","Thums Up (200ml)",,171,,,,,Drinks/Lassi,,25,veg,,,0,,,1,0,Yes,,,,
+"Sprite (200ml)","Sprite (200ml)",,172,,,,,Drinks/Lassi,,25,veg,,,0,,,1,0,Yes,,,,
+Chaas,Chaas,,173,,,,,Drinks/Lassi,,20,veg,,,0,,,1,0,Yes,,,,
+"Masala Chaas","Masala Chaas",,174,,,,,Drinks/Lassi,,30,veg,,,0,,,1,0,Yes,,,,
+"Water Bottle","Water Bottle",,175,,,,,Drinks/Lassi,,20,veg,,,0,,,1,0,Yes,,,,
+"Mango Lassi","Mango Lassi",,176,,,,,Drinks/Lassi,,40,veg,services,,0,,,1,0,Yes,,,,
+"Salty Lassi","Salty Lassi",,177,,,,,Drinks/Lassi,,30,veg,,,0,,,1,0,Yes,,,,
+"Sweet Lassi","Sweet Lassi",,178,,,,,Drinks/Lassi,,30,veg,,,0,,,1,0,Yes,,,,
+"Ram Special Lassi","Ram Special Lassi",,179,,,,,Drinks/Lassi,,70,veg,,,0,,,1,0,Yes,,,,
+"Roasted Papad","Roasted Papad",,180,,,,,Papad/Salad/Raita,,10,veg,,,0,,,1,0,Yes,,,,
+"Masala Papad","Masala Papad",,181,,,,,Papad/Salad/Raita,,40,veg,,,0,,,1,0,Yes,,,,
+"Fry Papad","Fry Papad",,182,,,,,Papad/Salad/Raita,,20,veg,,,0,,,1,0,Yes,,,,
+"Green Salad","Green Salad",,183,,,,,Papad/Salad/Raita,,80,veg,,,0,,,1,0,Yes,,,,
+"Tomato Salad","Tomato Salad",,184,,,,,Papad/Salad/Raita,,50,veg,,,0,,,1,0,Yes,,,,
+"Veg Raita","Veg Raita",,185,,,,,Papad/Salad/Raita,,50,veg,,,0,,,1,0,Yes,,,,
+"Sandwich Combo","Sandwich Combo","Cheese Chilli Toast Sandwich + FrenchFries (100g) + Cold Drinks.",186,,,,,Combos,,140,veg,,,0,,,1,0,Yes,,,,
+"Margherita Pizza Combo","Margherita Pizza Combo","Margherita Pizza + French Fries (100g) + Cold Drinks.","margherita pizza com",,,,,Combos,,200,veg,,,0,,,1,0,Yes,,,,
+"Burger Combo","Burger Combo","Aloo Tikki Burger + Frenchfries (100g) + Cold Drinks.",188,,,,,Combos,,120,veg,,,0,,,1,0,Yes,,,,
+"Four Cheese Pizza","Four Cheese Pizza",,G-1,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,200,,0,"Cheese Burst",230,,0
+"Seven Cheese Pizza","Seven Cheese Pizza",,G-2,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,210,,0,"Cheese Burst",240,,0
+"Peri Peri Paneer Pizza","Peri Peri Paneer Pizza",,G-3,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,210,,0,"Cheese Burst",240,,0
+"Peppy Paneer Pizza","Peppy Paneer Pizza",,G-4,,,,,Pizza,,0,veg,,,0,,,1,0,Yes,,,,,Customisation,Regular,230,,0,"Cheese Burst",260,,0
+"Veg Mix Much Platter","Veg Mix Much Platter",,G-8,,,,,Platter,Platter,199,veg,,,0,,,1,0,Yes,,,,
+"Red Sauce Pasta","Red Sauce Pasta",,G-9,,,,,"Special Food",,100,veg,,,0,,,1,0,Yes,,,,
+"White Sauce Pasta","White Sauce Pasta",,G-10,,,,,"Special Food",,120,veg,,,0,,,1,0,Yes,,,,
+"Ram Special Noodles","Ram Special Noodles",,G-12,,,,,Noodles,,200,veg,,,0,,,1,0,Yes,,,,
+"Hot & Sour Soup","Hot & Sour Soup",,G-13,,,,,Soup,,100,veg,,,0,,,1,0,Yes,,,,
+"Paneer Veg Pulao","Paneer Veg Pulao",,G-22,,,,,"Rice & Briyani",,150,veg,,,0,,,1,0,Yes,,,,
+"Tawa Paratha","Tawa Paratha",,G-23,,,,,Roti/Naan,,20,veg,,,0,,,1,0,Yes,,,,
+"Lachha Paratha","Lachha Paratha",,G-24,,,,,Roti/Naan,,35,veg,,,0,,,1,0,Yes,,,,
+"Missi Roti","Missi Roti",,G-25,,,,,Roti/Naan,,40,veg,,,0,,,1,0,Yes,,,,
+"Tandoor Aloo Paratha","Tandoori Aloo Paratha",,G-26,,,,,Roti/Naan,,100,veg,,,0,,,1,0,Yes,,,,
+"Cheese Garlic Naan","Cheese Garlic Naan",,G-27,,,,,Roti/Naan,,100,veg,,,0,,,1,0,Yes,,,,
+"Tandoori Basket","Tandoori Basket",,G-28,,,,,Roti/Naan,,250,veg,,,0,,,1,0,Yes,,,,
+"Mirinda [200 Ml]","Mirinda [200 Ml]",,G-29,,,,,Drinks/Lassi,,25,veg,,,0,,,1,0,Yes,,,,
+"Maaza [200 Ml]","Maaza [200 Ml]",,G-30,,,,,Drinks/Lassi,,25,veg,,,0,,,1,0,Yes,,,,
+"Paneer Tikka Dry","Paneer Tikka Dry",,G-31,,,,,Starters,Starters,200,veg,,,0,,,1,0,Yes,,,,
+"Veg Seekh Kabab","Veg Seekh Kabab",,G-32,,,,,Starters,Starters,150,veg,,,0,,,1,0,Yes,,,,
+"Hara Bhara Kabab","Hara Bhara Kabab",,G-33,,,,,Starters,Starters,170,veg,,,0,,,1,0,Yes,,,,
+"Tandoori Veg Platter","Tandoori Veg Platter",,G-34,,,,,Starters,Starters,300,veg,,,0,,,1,0,Yes,,,,
+"Malai Tikka Dry","Malai Tikka Dry",,G-35,,,,,Starters,Starters,200,veg,,,0,,,1,0,Yes,,,,
+"Pahadi Tikka Dry","Pahadi Tikka Dry",,G-36,,,,,Starters,Starters,210,veg,,,0,,,1,0,Yes,,,,
+"Malai Kofta","Malai Kofta",,G-37,,,,,Kofta,,170,veg,,,0,,,1,0,Yes,,,,
+"Gujarati Thali","Gujarati Thali",,189,,,,,Gujarati,,130,veg,,,0,,,1,0,Yes,"Choice Of Roti",S,1,1
+"Fruit Salad","Fruit Salad",,190,,,,,Gujarati,,40,veg,,,0,,,1,0,Yes,,,,
+"Gujarati Sabji","Gujarati Sabji",,191,,,,,Gujarati,,40,veg,,,0,,,1,0,Yes,,,,
+"Pepsi (200ml)","Pepsi (200ml)",,192,,,,,Drinks/Lassi,,25,veg,,,0,,,1,0,Yes,,,,
+"Lassi With Dryfruit","Lassi With Dryfruit",,193,,,,,Drinks/Lassi,,60,veg,,,0,,,1,0,Yes,,,,
+Khichdi,Khichdi,,194,,,,,Gujarati,,40,veg,,,0,,,1,0,Yes,,,,
+Kadhi,Kadhi,,195,,,,,Gujarati,,40,veg,,,0,,,1,0,Yes,,,,
+Paratha,Paratha,,196,,,,,Gujarati,,20,veg,,,0,,,1,0,Yes,,,,
+"Shezwan Burger","Shezwan Burger",,197,,,,,Burger,,100,veg,,,0,,,1,0,Yes,,,,
+"Thums Up (1l)","Thums Up (1l)",,198,,,,,Drinks/Lassi,,60,veg,,,0,,,1,0,Yes,,,,
+"Sevenup (200ml)","Sevenup (200ml)",,199,,,,,Drinks/Lassi,,25,veg,,,0,,,1,0,Yes,,,,
+"Butter Skotch","Butter Skotch",,201,,,,,Shakes,,70,veg,,,0,,,1,0,Yes,,,,
+"Pineapple Shake","Pineapple Shake",,202,,,,,Shakes,,60,veg,,,0,,,1,0,Yes,,,,
+"Extra Cheese","Extra Cheese",,203,,,,,Pizza,,20,veg,,,0,,,1,0,Yes,,,,
+"Dal Bhat","Dal Bhat",,204,,,,,Gujarati,,40,veg,,,0,,,1,0,Yes,,,,
+"Corn Chaat","Corn Chaat",,205,,,,,Chaat,Chaat,110,veg,,,0,,,1,0,Yes,,,,
+"Peanut Chaat","Peanut Chaat",,206,,,,,Chaat,Chaat,100,veg,,,0,,,1,0,Yes,,,,
+"Chana Chor","Chana Chor",,207,,,,,Chaat,Chaat,40,veg,,,0,,,1,0,Yes,,,,
+Rotla,Rotla,,208,,,,,Gujarati,,20,veg,,,0,,,1,0,Yes,,,,
+Peanuts,Peanuts,,209,,,,,"Special Food",,20,veg,,,0,,,1,0,Yes,,,,
+"Vanilla Ice-cream","Vanilla Ice-cream",,210,,,,,"Special Food",,30,veg,,,0,,,1,0,Yes,,,,
+"Slice (200ml)","Slice (200ml)",,211,,,,,Drinks/Lassi,,25,veg,,,0,,,1,0,Yes,,,,
+"Fruit Salad (1l)","Fruit Salad (1l)",,212,,,,,Gujarati,,180,veg,,,0,,,1,0,Yes,,,,
+"Manchurian Soup","Manchurian Soup",,213,,,,,Soup,,80,veg,,,0,,,1,0,Yes,,,,
+Undhiyu,Undhiyu,,215,,,,,Gujarati,,40,veg,,,0,,,1,0,Yes,,,,
+"Sev Tamatar","Sev Tamatar",,216,,,,,Gujarati,,40,veg,,,0,,,1,0,Yes,,,,
+Dahi,Dahi,,217,,,,,Gujarati,,20,veg,,,0,,,1,0,Yes,,,,
+"Plain Dosa","Plain Dosa",,218,,,,,"South Indian",,80,veg,,,0,,,1,0,Yes,,,,
+"Masala Dosa","Masala Dosa",,219,,,,,"South Indian",,100,veg,,,0,,,1,0,Yes,,,,
+"Butter Masala Dosa","Butter Masala Dosa",,220,,,,,"South Indian",,110,veg,,,0,,,1,0,Yes,,,,
+"Cheese Dosa","Cheese Dosa",,221,,,,,"South Indian",,120,veg,,,0,,,1,0,Yes,,,,
+"Cheese Masala Dosa","Cheese Masala Dosa",,222,,,,,"South Indian",,130,veg,,,0,,,1,0,Yes,,,,
+"Butter Cheese Masala Dosa","Butter Cheese Masala Dosa",,223,,,,,"South Indian",,140,veg,,,0,,,1,0,Yes,,,,
+"Mysore Masala Dosa","Mysore Masala Dosa",,224,,,,,"South Indian",,140,veg,services,,0,,,1,0,Yes,,,,
+"Butter Mysore Masala Dosa","Butter Mysore Masala Dosa",,225,,,,,"South Indian",,140,veg,,,0,,,1,0,Yes,,,,
+"Cheese Mysore Masala Dosa","Cheese Mysore Masala Dosa",,226,,,,,"South Indian",,150,veg,services,,0,,,1,0,Yes,,,,
+"Butter Cheese Mysore Masala Dosa","Butter Cheese Mysore Masala Dosa",,227,,,,,"South Indian",,160,veg,,,0,,,1,0,Yes,,,,
+"Paper Plain Dosa","Paper Plain Dosa",,228,,,,,"South Indian",,140,veg,,,0,,,1,0,Yes,,,,
+"Paper Masala Dosa","Paper Masala Dosa",,229,,,,,"South Indian",,150,veg,,,0,,,1,0,Yes,,,,
+"Paneer Masala Dosa","Paneer Masala Dosa",,230,,,,,"South Indian",,160,veg,,,0,,,1,0,Yes,,,,
+"Paneer Cheese Masala Dosa","Paneer Cheese Masala Dosa",,231,,,,,"South Indian",,170,veg,,,0,,,1,0,Yes,,,,
+"Ram Special Dosa","Ram Special Dosa",,232,,,,,"South Indian",,200,veg,services,,0,,,1,0,Yes,,,,
+"Plain Uttapam","Plain Uttapam",,233,,,,,"South Indian",,120,veg,,,0,,,1,0,Yes,,,,
+"Masala Uttapam","Masala Uttapam",,234,,,,,"South Indian",,130,veg,,,0,,,1,0,Yes,,,,
+"Mix Uttapam","Mix Uttapam",,235,,,,,"South Indian",,150,veg,,,0,,,1,0,Yes,,,,
+"Tomato Uttapam","Tomato Uttapam",,236,,,,,"South Indian",,140,veg,,,0,,,1,0,Yes,,,,
+"Onion Uttapam","Onion Uttapam",,237,,,,,"South Indian",,140,veg,,,0,,,1,0,Yes,,,,
+"Idli (3pcs)","Idli (3pcs)",,238,,,,,"South Indian",,50,veg,,,0,,,1,0,Yes,,,,
+Sosyo,Sosyo,,240,,,,,Drinks/Lassi,,25,veg,,,0,,,1,0,Yes,,,,
+"Mysore Plain Dosa","Mysore Plain Dosa",,241,,,,,"South Indian",,120,veg,,,0,,,1,0,Yes,,,,
+"Gujarati Bhat","Gujarati Bhat",,242,,,,,Gujarati,,20,veg,,,0,,,1,0,Yes,,,,
+Curd,Curd,,243,,,,,Gujarati,,20,veg,,,0,,,1,0,Yes,,,,
+"Vanilla Ice Cream","Vanilla Ice Cream",,244,,,,,Shakes,,30,veg,,,0,,,1,0,Yes,,,,
+"Paper Cheese Dosa","Paper Cheese Dosa",,246,,,,,"South Indian",,150,veg,,,0,,,1,0,Yes,,,,
+"Rawa Masala Dosa","Rawa Masala Dosa",,247,,,,,"South Indian",,180,veg,,,0,,,1,0,Yes,,,,
+Milk,Milk,,249,,,,,Gujarati,,30,veg,,,0,,,1,0,Yes,,,,
+"Gujarati Sabji (half)","Gujarati Sabji (half)",,250,,,,,Gujarati,,30,veg,,,0,,,1,0,Yes,,,,
+"Veg Cheese Maggi","Veg Cheese Maggi",,260,,,,,"Special Food",,80,veg,,,0,,,1,0,Yes,,,,
+"Gujarati Thali Parcel","Gujarati Thali Parcel",,262,,,,,Gujarati,,130,veg,,,0,,,1,0,Yes,,,,
+"Butter Plain Dosa","Butter Plain Dosa",,263,,,,,"South Indian",,90,veg,,,0,,,1,0,Yes,,,,
+"Sev Tameta","Sev Tameta",,264,,,,,Gujarati,,30,veg,,,0,,,1,0,Yes,,,,
+Shrikhand,Shrikhand,,282,,,,,Gujarati,,30,veg,,,0,,,1,0,Yes,,,,
+"Pepsi (1 Ltr)","Pepsi (1 Ltr)",,283,,,,,Drinks/Lassi,,60,veg,,,0,,,1,0,Yes,,,,
+"Butter Corn Maggie","Butter Corn Maggie",,284,,,,,"Special Food",,60,veg,,,0,,,1,0,Yes,,,,
+"Gulab Jamun (2pcs)","Gulab Jamun (2pcs)",,285,,,,,"Special Food",,40,veg,,,0,,,1,0,Yes,,,,
+"Sprite (2.25 Litre)","Sprite (2.25 Litre)",,286,,,,,Drinks/Lassi,,170,veg,,,0,,,1,0,Yes,,,,
+"Mutter Paneer","mutter paneer",,"mutter paneer",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,100,,0,Full,140,,0
+"Shahi Paneer","shahi paneer",,"shahi paneer",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,130,,0,Full,180,,0
+"Paneer Tikka Masala","paneer tikka masala",,"paneer tikka masala",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,130,,0,Full,180,,0
+"Paneer Kadai","paneer kadai",,"paneer kadai",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,140,,0,Full,190,,0
+"Paneer Patiala","paneer patiala",,"paneer patiala",,,,,Punjabi,,200,veg,services,,0,,,1,0,Yes,,,,
+"Paneer Toofani","paneer toofani",,"paneer toofani",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,200,,0
+"Paneer Tawa Masala","paneer tawa masala",,"paneer tawa masala",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,160,,0,Full,210,,0
+"Paneer Butter Masala","paneer butter masala",,"paneer butter masala",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,140,,0,Full,190,,0
+"Paneer Balti","paneer balti",,"paneer balti",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,140,,0,Full,190,,0
+"Paneer 2 Pyaza","paneer 2 pyaza",,"paneer 2 pyaza",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,140,,0,Full,190,,0
+"Paneer Khajana","paneer khajana",,"paneer khajana",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,200,,0
+"Paneer Pasanda","paneer pasanda",,"paneer pasanda",,,,,Punjabi,,200,veg,services,,0,,,1,0,Yes,,,,
+"Paneer Handi","paneer handi",,"paneer handi",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,200,,0
+"Paneer Lasaniya","paneer lasaniya",,"paneer lasaniya",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,200,,0
+"Paneer Lababdar","paneer lababdar",,"paneer lababdar",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,160,,0,Full,210,,0
+"Paneer Chatpata","paneer chatpata",,"paneer chatpata",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,200,,0
+"Paneer Kolhapuri","paneer kolhapuri",,"paneer kolhapuri",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,200,,0
+"Paneer Angara","paneer angara",,"paneer angara",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,200,,0
+"Paneer Bhurji","paneer bhurji",,"paneer bhurji",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,170,,0,Full,220,,0
+"Paneer Jaipuri","paneer jaipuri",,"paneer jaipuri",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,200,,0
+"Paneer Jwalamukhi","paneer jwalamukhi",,"paneer jwalamukhi",,,,,Punjabi,,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,180,,0,Full,250,,0
+"Paneer Cheese Rainbow","paneer cheese rainbow",,"paneer cheese rainbo",,,,,Punjabi,,300,veg,services,,0,,,1,0,Yes,,,,
+"Paneer Bullet","paneer bullet",,"paneer bullet",,,,,Punjabi,,300,veg,services,,0,,,1,0,Yes,,,,
+"Chef Special Paneer","chef special paneer",,"chef special paneer",,,,,Punjabi,,350,veg,services,,0,,,1,0,Yes,,,,
+"Masala Sandwich","masala sandwich",,"masala sandwich",,,,,Sandwich,,40,veg,services,,0,,,1,0,Yes,,,,
+"Masala Cheese Sandwich","masala cheese sandwich",,"masala cheese sandwi",,,,,Sandwich,,50,veg,services,,0,,,1,0,Yes,,,,
+"Veg Sandwich","veg sandwich",,"veg sandwich",,,,,Sandwich,,50,veg,services,,0,,,1,0,Yes,,,,
+"Bread Butter Jam","bread butter jam",,"bread butter jam",,,,,Sandwich,,50,veg,services,,0,,,1,0,Yes,,,,
+"Veg Grill Sandwich","veg grill sandwich",,"veg grill sandwich",,,,,Sandwich,,60,veg,services,,0,,,1,0,Yes,,,,
+"Veg Cheese Sandwich","veg cheese sandwich",,"veg cheese sandwich",,,,,Sandwich,,70,veg,services,,0,,,1,0,Yes,,,,
+"Cheese Grill Sandwich","cheese grill sandwich",,"cheese grill sandwic",,,,,Sandwich,,70,veg,services,,0,,,1,0,Yes,,,,
+"Paneer Corn Grill","paneer corn grill",,"paneer corn grill",,,,,Sandwich,,70,veg,services,,0,,,1,0,Yes,,,,
+"Veg Mayo. Grill","veg mayo grill",,"veg mayo grill",,,,,Sandwich,,70,veg,services,,0,,,1,0,Yes,,,,
+"Paneer Makhani Sandwich","paneer makhani sandwich",,"paneer makhani sandw",,,,,Sandwich,,80,veg,services,,0,,,1,0,Yes,,,,
+"Veg Cheese Grill","veg cheese grill",,"veg cheese grill",,,,,Sandwich,,80,veg,services,,0,,,1,0,Yes,,,,
+"Cheese Chilli Toast","cheese chilli toast",,"cheese chilli toast",,,,,Sandwich,,80,veg,services,,0,,,1,0,Yes,,,,
+"Pizza Sandwich","pizza sandwich",,"pizza sandwich",,,,,Sandwich,,80,veg,services,,0,,,1,0,Yes,,,,
+"Schezwan Cheese Chilli","schezwan cheese chilli",,"schezwan cheese chil",,,,,Sandwich,,80,veg,services,,0,,,1,0,Yes,,,,
+"Italian Sandwich","italian sandwich",,"italian sandwich",,,,,Sandwich,,80,veg,services,,0,,,1,0,Yes,,,,
+"Mexican Sandwich","mexican sandwich",,"mexican sandwich",,,,,Sandwich,,90,veg,services,,0,,,1,0,Yes,,,,
+"Junglee Sandwich","junglee sandwich",,"junglee sandwich",,,,,Sandwich,,90,veg,services,,0,,,1,0,Yes,,,,
+"Club Sandwich","club sandwich",,"club sandwich",,,,,Sandwich,,130,veg,services,,0,,,1,0,Yes,,,,
+"Paneer Tandoori","paneer tandoori",,"paneer tandoori",,,,,Sandwich,,90,veg,services,,0,,,1,0,Yes,,,,
+"Kaju Curry","kaju curry",,"kaju curry",,,,,"Cheese & Kaju",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,130,,0,Full,180,,0
+"Kaju Butter Masala","kaju butter masala",,"kaju butter masala",,,,,"Cheese & Kaju",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,140,,0,Full,190,,0
+"Kaju Paneer Masala","kaju paneer masala",,"kaju paneer masala",,,,,"Cheese & Kaju",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,210,,0
+"Khoya Kaju (sweet)","khoya kaju (sweet)",,"khoya kaju (sweet)",,,,,"Cheese & Kaju",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,210,,0
+"Kaju Paneer Butter","kaju paneer butter",,"kaju paneer butter",,,,,"Cheese & Kaju",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,160,,0,Full,230,,0
+"Cheese Butter Masala","cheese butter masala",,"cheese butter masala",,,,,"Cheese & Kaju",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,160,,0,Full,220,,0
+"Cheese Anguri","cheese anguri",,"cheese anguri",,,,,"Cheese & Kaju",,220,veg,services,,0,,,1,0,Yes,,,,
+"Mix Veg","mix veg",,"mix veg",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,90,,0,Full,110,,0
+"Veg Jaipuri","veg jaipuri",,"veg jaipuri",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,100,,0,Full,140,,0
+"Veg Keema Masala","veg keema masala",,"veg keema masala",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,110,,0,Full,150,,0
+"Veg Kolhapuri","veg kolhapuri",,"veg kolhapuri",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,110,,0,Full,150,,0
+"Punjabi Dum Aloo","punjabi dum aloo",,"punjabi dum aloo",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,120,,0,Full,160,,0
+"Veg Lajawab","veg lajawab",,"veg lajawab",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,140,,0,Full,180,,0
+"Veg Angara","veg angara",,"veg angara",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,150,,0,Full,190,,0
+"Veg Kadai","veg kadai",,"veg kadai",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,110,,0,Full,150,,0
+"Veg Toofani","veg toofani",,"veg toofani",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,120,,0,Full,160,,0
+"Veg Handi","veg handi",,"veg handi",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,120,,0,Full,160,,0
+"Veg Makkhanwala","veg makkhanwala",,"veg makkhanwala",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,100,,0,Full,140,,0
+"Veg Hyderabadi","veg hyderabadi",,"veg hyderabadi",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,120,,0,Full,160,,0
+"Chana Masala","chana masala",,"chana masala",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,90,,0,Full,130,,0
+"Plain Palak","plain palak",,"plain palak",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,80,,0,Full,100,,0
+"Palak Paneer","palak paneer",,"palak paneer",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,100,,0,Full,140,,0
+"Jeera Aloo","jeera aloo",,"jeera aloo",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,80,,0,Full,100,,0
+"Mutter Aloo","mutter aloo",,"mutter aloo",,,,,"Veg Mains",,0,veg,services,,0,,,1,0,Yes,,,,,Size,Half,90,,0,Full,120,,0
+"Ram Special Veg","ram special veg",,"ram special veg",,,,,"Veg Mains",,220,veg,services,,0,,,1,0,Yes,,,,
+"Cheese Vadapav","Cheese Vadapav",,"cheese vadapav",,,,,"Special Food",,40,veg,,,0,,,1,0,Yes,,,,
+Charge,Charge,,charge,,,,,Punjabi,,20,veg,,,0,,,1,0,Yes,,,,
+"Cheese Dabeli","Cheese Dabeli",,"cheese dabeli",,,,,"Special Food",,40,veg,,,0,,,1,0,Yes,,,,
+"Decoration Charge","Decoration Charge",,decoration-charge,,,,,Decoration,,0,veg,services,,0,,,1,0,Yes,,,,,Preparation,Garden,3000,,0,"Family Hall",3500,,0
+Cake,Cake,,cake,,,,,"Special Food",,300,veg,,,0,,,1,0,Yes,,,,
+"Pina Colada","pina colada",,"pina colada",,,,,Mojito,,130,veg,services,,0,,,1,0,Yes,,,,
+"Frozen Daiquiri Flavour","frozen daiquiri flavour",,"frozen daiquiri flav",,,,,Mojito,,130,veg,services,,0,,,1,0,Yes,,,,
+"Tropical Sunrise","tropical sunrise",,"tropical sunrise",,,,,Mojito,,150,veg,services,,0,,,1,0,Yes,,,,
+"Ram Special Watermelon","ram special watermelon",,"ram special watermel",,,,,Mojito,,180,veg,services,,0,,,1,0,Yes,,,,
+"Brownies With Icecream","brownies with icecream",,"brownies with icecre",,,,,Combos,,130,veg,services,,0,,,1,0,Yes,,,,
+"Punjabi Thali","Punjabi Thali",,"punjabi Thali",,,,,Punjabi,,200,veg,,,0,,,1,0,Yes,,,,
+"Mushroom Paneer","Mushroom Paneer",,mushroompaneer,,,,,Punjabi,,220,veg,,,0,,,1,0,Yes,,,,
+"Mushroom Chilly Dry","Mushroom Chilly Dry",,"mushroom chilly dry",,,,,Chinese,,220,veg,,,0,,,1,0,Yes,,,,
+"Kadhi - Khichdi","Kadhi - Khichdi",,kadhikhichadi,,,,,Gujarati,,40,veg,,,0,,,1,0,Yes,,,,
+"Dahi Oro","Dahi Oro",,dahi-oro,,,,,Gujarati,,40,veg,,,0,,,1,0,Yes,,,,
+"Jumbo Classic Chococbar","jumbo classic chococbar",,"jumbo classic chococ",,,,,Candies,,20,veg,services,,0,,,1,0,Yes,,,,
+"Kesar Kulfi","kesar kulfi",,"kesar kulfi",,,,,Candies,,30,veg,services,,0,,,1,0,Yes,,,,
+"Chocolate Cone","chocolate cone",,"chocolate cone",,,,,Cone,,40,veg,services,,0,,,1,0,Yes,,,,
+"Butter Scotch Cone","butter scotch cone",,"butter scotch cone",,,,,Cone,,35,veg,services,,0,,,1,0,Yes,,,,
+"Kaju Draksh","kaju draksh",,"kaju draksh",,,,,Ice-cream,,25,veg,services,,0,,,1,0,Yes,,,,
+"Butter Scotch","butter scotch",,"butter scotch",,,,,Ice-cream,,20,veg,services,,0,,,1,0,Yes,,,,
+Vanilla,vanilla,,vanilla,,,,,Ice-cream,,25,veg,services,,0,,,1,0,Yes,,,,
+"American Nuts","american nuts",,"american nuts",,,,,Ice-cream,,30,veg,services,,0,,,1,0,Yes,,,,
+"Rajbhog Icecream","Rajbhog Icecream",,rajbhog,,,,,Ice-cream,,50,veg,,,0,,,1,0,Yes,,,,
