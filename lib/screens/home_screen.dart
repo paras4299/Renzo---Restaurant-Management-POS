@@ -7,6 +7,7 @@ import '../models/order_model.dart';
 import '../models/table_model.dart';
 import '../providers/order_provider.dart';
 import '../providers/table_provider.dart';
+import '../utils/db_num.dart';
 import '../utils/print_service.dart';
 import '../widgets/sidebar.dart';
 import '../widgets/table_card.dart';
@@ -411,66 +412,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _viewTableOrder(TableItem table) async {
-    final orderProvider = context.read<OrderProvider>();
-    final tableProvider = context.read<TableProvider>();
-    // Load fresh from DB to get ALL items
-    final db = await DatabaseHelper.database;
-    final orders = await db.query('orders', where: "table_id = ? AND status = 'active'", whereArgs: [table.id]);
-    if (orders.isEmpty) {
-      if (!mounted) return;
-      _openBillingScreen(type: OrderType.dineIn, table: table);
-      return;
-    }
-    // Grab customer + captain from first order that has them
-    String? custName, custMobile, custAddress, custLocality, captainName, orderNote;
-    for (final o in orders) {
-      custName ??= (o['customer_name'] as String?)?.isNotEmpty == true ? o['customer_name'] as String : null;
-      custMobile ??= (o['customer_mobile'] as String?)?.isNotEmpty == true ? o['customer_mobile'] as String : null;
-      custAddress ??= (o['customer_address'] as String?)?.isNotEmpty == true ? o['customer_address'] as String : null;
-      custLocality ??= (o['customer_locality'] as String?)?.isNotEmpty == true ? o['customer_locality'] as String : null;
-      captainName ??= (o['captain_name'] as String?)?.isNotEmpty == true ? o['captain_name'] as String : null;
-      orderNote ??= (o['order_note'] as String?)?.isNotEmpty == true ? o['order_note'] as String : null;
-    }
-    final customer = (custName != null || custMobile != null)
-        ? CustomerDetails(name: custName ?? '', mobile: custMobile ?? '', address: custAddress ?? '', locality: custLocality ?? '')
-        : null;
-
-    // Get ALL items from ALL active orders for this table
-    final allItems = <OrderItem>[];
-    for (final order in orders) {
-      final items = await db.query('order_items', where: "order_id = ?", whereArgs: [order['id']]);
-      for (final i in items) {
-        allItems.add(OrderItem(
-          id: i['item_id'] as String,
-          name: i['item_name'] as String,
-          price: (i['price'] as num).toDouble(),
-          quantity: (i['quantity'] as num).toDouble(),
-          isParcel: (i['is_parcel'] as int? ?? 0) == 1,
-          note: (i['note'] as String?) ?? '',
-        ));
-      }
-    }
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BillingScreen(
-          orderType: OrderType.dineIn,
-          table: table,
-          resumeItems: allItems,
-          customer: customer,
-          captainName: captainName,
-          orderNote: orderNote,
-        ),
-      ),
-    ).then((result) {
-      if (mounted) {
-        tableProvider.loadTables();
-        orderProvider.loadOrders();
-        _handleBillingResult(result);
-      }
-    });
+  /// Opens the table with its full saved order loaded (BillingScreen reads
+  /// the order from the DB itself, so every entry point behaves the same).
+  void _viewTableOrder(TableItem table) {
+    _openBillingScreen(type: OrderType.dineIn, table: table);
   }
 
   void _printBill(TableItem table) async {
@@ -483,30 +428,22 @@ class _HomeScreenState extends State<HomeScreen> {
     final restaurantPhone = printService.restaurantPhone;
     final restaurantAddress = printService.restaurantAddress;
 
-    // Load ALL items from ALL active+printed orders for this table (merges multi-order tables)
-    final db = await DatabaseHelper.database;
-    final allOrders = await db.query('orders',
-      where: "table_id = ? AND (status = 'active' OR status = 'printed')",
-      whereArgs: [table.id]);
+    // Load the full open order of this table (all captain/POS orders merged).
+    final cart = await orderProvider.loadTableCart(table.id);
     final mergedMap = <String, Map<String, dynamic>>{};
     final mergedOrder = <String>[];
     double mergedTotal = 0;
-    for (final o in allOrders) {
-      final rows = await db.query('order_items', where: "order_id = ?", whereArgs: [o['id']]);
-      for (final i in rows) {
-        final name = i['item_name'] as String;
-        final price = (i['price'] as num).toDouble();
-        final qty = (i['quantity'] as num).toDouble();
-        final key = '$name|$price';
-        if (mergedMap.containsKey(key)) {
-          mergedMap[key]!['quantity'] = (mergedMap[key]!['quantity'] as double) + qty;
-        } else {
-          mergedMap[key] = {'name': name, 'quantity': qty, 'price': price};
-          mergedOrder.add(key);
-        }
-        mergedTotal += price * qty;
+    for (final i in cart.items) {
+      final key = '${i.name}|${i.price.toStringAsFixed(2)}';
+      if (mergedMap.containsKey(key)) {
+        mergedMap[key]!['quantity'] = (mergedMap[key]!['quantity'] as double) + i.quantity;
+      } else {
+        mergedMap[key] = {'name': i.name, 'quantity': i.quantity, 'price': i.price};
+        mergedOrder.add(key);
       }
+      mergedTotal += i.price * i.quantity;
     }
+    mergedTotal = money(mergedTotal);
     final allItems = mergedOrder.map((k) => mergedMap[k]!).toList();
 
     if (!mounted) return;
@@ -541,8 +478,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 4),
                 ...allItems.map((item) {
-                  final qty = item['quantity'] as double;
-                  final price = item['price'] as double;
+                  final qty = asDouble(item['quantity']);
+                  final price = asDouble(item['price']);
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
@@ -573,27 +510,29 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () async {
+            onPressed: allItems.isEmpty ? null : () async {
               Navigator.pop(ctx);
-              // Mark table as printed
               final tableProvider = context.read<TableProvider>();
-              final db = await DatabaseHelper.database;
-              await db.update('orders', {'status': 'printed', 'updated_at': DateTime.now().toIso8601String()},
-                where: "table_id = ? AND status = 'active'", whereArgs: [table.id]);
-              await tableProvider.updateTableStatus(table.id, TableStatus.printed, itemCount: table.itemCount, amount: table.amount, kotTime: DateTime.now().toIso8601String());
-
-              // Actually print the bill using all merged items
-              if (allItems.isNotEmpty) {
-                final printService = PrintService();
-                final billNumber = await orderProvider.getBillNumberForTable(table.id);
-                await printService.printBill(
-                  orderType: 'dineIn',
-                  tableLabel: table.label,
-                  billNumber: billNumber,
-                  items: allItems.map((i) => {'name': i['name'], 'quantity': (i['quantity'] as double).toInt(), 'price': i['price']}).toList(),
-                  subtotal: mergedTotal,
-                  grandTotal: mergedTotal,
-                );
+              // Merge into one order (one bill number) before printing.
+              final res = await orderProvider.syncOrder(
+                type: OrderType.dineIn, items: cart.items, tableId: table.id, tableLabel: table.label,
+              );
+              if (res.orderId.isEmpty) return;
+              final printed = await PrintService().printBill(
+                orderType: 'dineIn',
+                tableLabel: table.label,
+                customerName: cart.customer?.name,
+                customerMobile: cart.customer?.mobile,
+                billNumber: res.billNumber,
+                items: allItems,
+                subtotal: mergedTotal,
+                grandTotal: mergedTotal,
+              );
+              await orderProvider.markBillPrinted(res.orderId, grandTotal: mergedTotal);
+              // Timer keeps running from the first order — not reset on print.
+              await tableProvider.refreshTableFromOrders(table.id, forceStatus: TableStatus.printed);
+              if (!printed && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bill saved. Printer not reachable / not configured'), behavior: SnackBarBehavior.floating));
               }
             },
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD32F2F)),
@@ -814,7 +753,8 @@ class _HomeScreenState extends State<HomeScreen> {
       'SELECT MAX(kot_number) as k FROM kots WHERE order_id = ?', [orderId],
     );
     if (rows.isEmpty) return null;
-    return rows.first['k'] as int?;
+    final k = rows.first['k'];
+    return k == null ? null : asInt(k);
   }
 
   Widget _kotTabList() {
@@ -832,14 +772,15 @@ class _HomeScreenState extends State<HomeScreen> {
             final kot = kots[index];
             final orderType = kot['order_type'] as String? ?? 'dineIn';
             final tableLabel = kot['table_label'] as String?;
-            final kotNumber = kot['kot_number'] as int;
+            final kotNumber = asInt(kot['kot_number']);
+            final kotDbIdRow = asInt(kot['id']);
             final orderNote = kot['order_note'] as String?;
             final captainName = kot['captain_name'] as String?;
             final label = orderType == 'dineIn' ? (tableLabel ?? 'Dine In') : orderType == 'pickUp' ? 'Pickup' : 'Delivery';
             return MouseRegion(
               cursor: SystemMouseCursors.click,
               child: InkWell(
-              onTap: () => _showKOTItems(kotNumber),
+              onTap: () => _showKOTItems(kotNumber, kotDbIdRow),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                 decoration: const BoxDecoration(
@@ -863,12 +804,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: InkWell(
                       onTap: () async {
                         // Use unique k.id from query result, not kot_number (reused daily)
-                        final kotDbId = kot['id'] as int;
+                        final kotDbId = asInt(kot['id']);
                         final db = await DatabaseHelper.database;
                         final itemRows = await db.query('kot_items', where: "kot_id = ?", whereArgs: [kotDbId]);
                         final printItems = itemRows.map<Map<String, dynamic>>((i) => {
-                          'name': i['item_name'] as String,
-                          'quantity': i['quantity'] as int,
+                          'name': asStr(i['item_name']),
+                          'quantity': asDouble(i['quantity'], 1),
                           'note': (i['note'] as String?) ?? '',
                         }).toList();
                         final printService = PrintService();
@@ -905,7 +846,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       cursor: SystemMouseCursors.click,
                       child: InkWell(
                         onTap: () async {
-                          final kotDbId = kot['id'] as int;
+                          final kotDbId = asInt(kot['id']);
                           final db = await DatabaseHelper.database;
                           await db.update('kots', {'status': 'printed'}, where: "id = ?", whereArgs: [kotDbId]);
                           if (mounted) {
@@ -936,11 +877,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _showKOTItems(int kotNumber) async {
+  Future<void> _showKOTItems(int kotNumber, int kotId) async {
     final db = await DatabaseHelper.database;
-    final kotRows = await db.query('kots', where: "kot_number = ?", whereArgs: [kotNumber]);
-    if (kotRows.isEmpty) return;
-    final kotId = kotRows.first['id'] as int;
     final items = await db.query('kot_items', where: "kot_id = ?", whereArgs: [kotId]);
 
     if (!mounted) return;
@@ -949,8 +887,8 @@ class _HomeScreenState extends State<HomeScreen> {
       title: Text('KOT #$kotNumber', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       content: SizedBox(width: 300, child: Column(mainAxisSize: MainAxisSize.min, children: [
         ...items.map((i) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [
-          Expanded(child: Text(i['item_name'] as String, style: const TextStyle(fontSize: 13))),
-          Text('x${i['quantity']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          Expanded(child: Text(asStr(i['item_name']), style: const TextStyle(fontSize: 13))),
+          Text('x${fmtQty(asDouble(i['quantity'], 1))}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         ]))),
         if (items.isEmpty) const Text('No items', style: TextStyle(color: Color(0xFF999999))),
       ])),
@@ -966,8 +904,8 @@ class _HomeScreenState extends State<HomeScreen> {
       FROM kots k 
       LEFT JOIN kot_items ki ON ki.kot_id = k.id
       LEFT JOIN orders o ON o.id = k.order_id
-      WHERE (k.status IS NULL OR k.status != 'printed')
-        AND DATE(k.created_at, 'localtime') = DATE('now', 'localtime')
+      WHERE (k.status IS NULL OR k.status NOT IN ('printed','cancelled'))
+        AND DATE(k.created_at) = DATE('now', 'localtime')
       GROUP BY k.id ORDER BY k.kot_number DESC LIMIT 50
     ''');
   }
@@ -1240,7 +1178,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     ElevatedButton(
                       onPressed: () async {
                         Navigator.pop(ctx);
-                        await _settleTable(table, payType);
+                        final paid = double.tryParse(paidController.text.trim());
+                        await _settleTable(table, payType, paidAmount: (paid != null && paid > 0) ? paid : null);
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFD32F2F),
@@ -1279,19 +1218,18 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _settleTable(TableItem table, String paymentType) async {
+  Future<void> _settleTable(TableItem table, String paymentType, {double? paidAmount}) async {
     final orderProvider = context.read<OrderProvider>();
     final tableProvider = context.read<TableProvider>();
-
-    // Complete the order
-    final db = await DatabaseHelper.database;
-    await db.update('orders', {'status': 'completed', 'payment_method': paymentType, 'updated_at': DateTime.now().toIso8601String()},
-      where: "table_id = ? AND (status = 'active' OR status = 'printed')", whereArgs: [table.id]);
-
-    // Clear table
-    await tableProvider.updateTableStatus(table.id, TableStatus.blank);
-    await orderProvider.loadOrders();
-    await tableProvider.loadTables();
+    try {
+      await orderProvider.settleTable(table.id, paymentType, paidAmount: paidAmount);
+      await tableProvider.updateTableStatus(table.id, TableStatus.blank);
+      await tableProvider.loadTables();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Settle failed: $e'), backgroundColor: const Color(0xFFD32F2F), behavior: SnackBarBehavior.floating));
+      }
+    }
   }
 
   void _showAddTableDialog() {

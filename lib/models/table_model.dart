@@ -39,6 +39,7 @@ class TableItem {
     if (kotTime == null) return minutesElapsed;
     final kotDateTime = DateTime.tryParse(kotTime!);
     if (kotDateTime == null) return minutesElapsed;
-    return DateTime.now().difference(kotDateTime).inMinutes;
+    final m = DateTime.now().difference(kotDateTime).inMinutes;
+    return m < 0 ? 0 : m;
   }
 }

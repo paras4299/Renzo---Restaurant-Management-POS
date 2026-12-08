@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../data/database_helper.dart';
 import '../theme/app_theme.dart';
+import '../utils/db_num.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -462,7 +463,7 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
             return MouseRegion(
               cursor: SystemMouseCursors.click,
               child: InkWell(
-                onTap: () => _showKOTDetail(k['id'] as int),
+                onTap: () => _showKOTDetail(asInt(k['id'])),
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   margin: const EdgeInsets.only(bottom: 8),

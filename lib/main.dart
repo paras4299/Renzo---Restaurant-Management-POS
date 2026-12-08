@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -12,8 +13,28 @@ import 'utils/print_service.dart';
 
 final POSServer posServer = POSServer();
 
-void main() async {
+/// Appends an error to logs/renzo_crash.log next to the exe. Never throws.
+void logCrash(String where, Object error, StackTrace? stack) {
+  try {
+    final dir = Directory('${Directory.current.path}${Platform.pathSeparator}logs');
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    final f = File('${dir.path}${Platform.pathSeparator}renzo_crash.log');
+    f.writeAsStringSync('---\n[${DateTime.now().toIso8601String()}] [$where] $error\n${stack ?? ''}\n', mode: FileMode.append);
+  } catch (_) {}
+  debugPrint('[$where] $error');
+}
+
+void main() {
+  // Any uncaught error is logged instead of killing the POS mid-service.
+  runZonedGuarded(_main, (e, st) => logCrash('zone', e, st));
+}
+
+Future<void> _main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    logCrash('flutter', details.exception, details.stack);
+  };
 
   final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 

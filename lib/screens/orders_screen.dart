@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 import '../data/database_helper.dart';
 import '../models/order_model.dart';
 import '../providers/order_provider.dart';
+import '../providers/table_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/print_service.dart';
+import '../utils/db_num.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
@@ -230,7 +232,7 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
       'SELECT order_id, MAX(kot_number) as kot_number FROM kots WHERE order_id IN ($placeholders) GROUP BY order_id',
       orderIds,
     );
-    return {for (final r in rows) r['order_id'] as String: (r['kot_number'] as int? ?? 0)};
+    return {for (final r in rows) asStr(r['order_id']): asInt(r['kot_number'])};
   }
 
   Widget _summaryTile(String value, String label, Color color, IconData icon) {
@@ -505,12 +507,12 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
 
     final items = kotItems.map<Map<String, dynamic>>((i) => {
       'name': i['item_name'] as String,
-      'quantity': (i['quantity'] as num).toInt(),
+      'quantity': asDouble(i['quantity'], 1),
       'note': (i['note'] as String?) ?? '',
     }).toList();
 
     final printed = await printService.printKOT(
-      kotNumber: kot['kot_number'] as int,
+      kotNumber: asInt(kot['kot_number']),
       orderType: kot['order_type'] as String? ?? 'dineIn',
       tableLabel: kot['table_label'] as String?,
       captainName: captainName,
@@ -552,7 +554,7 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
       name: i['item_name'] as String,
       price: (i['price'] as num).toDouble(),
       quantity: (i['quantity'] as num).toDouble(),
-      isParcel: (i['is_parcel'] as int? ?? 0) == 1,
+      isParcel: asInt(i['is_parcel']) == 1,
     )).toList();
     final total = items.fold<double>(0, (sum, item) => sum + item.total);
 
@@ -781,12 +783,14 @@ class _SettleButton extends StatelessWidget {
     return InkWell(
       onTap: () async {
         Navigator.pop(dialogCtx);
-        await pageCtx.read<OrderProvider>().completeOrder(order.id, method);
-        // Also clear the table if it was a dine-in order
+        final orderProvider = pageCtx.read<OrderProvider>();
+        final tableProvider = pageCtx.read<TableProvider>();
         if (order.tableId != null) {
-          final db = await DatabaseHelper.database;
-          await db.update('tables', {'status': 'blank', 'item_count': 0, 'amount': 0, 'kot_time': null},
-              where: "id = ?", whereArgs: [order.tableId]);
+          // Settle everything open on the table (one table = one bill), then clear it.
+          await orderProvider.settleTable(order.tableId!, method.name);
+          await tableProvider.refreshTableFromOrders(order.tableId!);
+        } else {
+          await orderProvider.completeOrder(order.id, method);
         }
         onSettled();
       },

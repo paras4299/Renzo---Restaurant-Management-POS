@@ -5,7 +5,9 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart';
 import 'package:uuid/uuid.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 import '../data/database_helper.dart';
+import '../utils/db_num.dart';
 import '../utils/print_service.dart';
 
 /// Local HTTP server that runs on the POS PC.
@@ -196,7 +198,7 @@ class POSServer {
         'captainName': order['captain_name'],
         'total': order['total'],
         'createdAt': order['created_at'],
-        'items': items.map((i) => {'id': i['item_id'], 'name': i['item_name'], 'price': i['price'], 'quantity': i['quantity'], 'isParcel': (i['is_parcel'] as int? ?? 0) == 1, 'note': (i['note'] as String?) ?? ''}).toList(),
+        'items': items.map((i) => {'id': i['item_id'], 'name': i['item_name'], 'price': i['price'], 'quantity': i['quantity'], 'isParcel': asInt(i['is_parcel']) == 1, 'note': (i['note'] as String?) ?? ''}).toList(),
       });
     }
     return Response.ok(jsonEncode(result), headers: {'Content-Type': 'application/json'});
@@ -235,7 +237,7 @@ class POSServer {
         'items': items.map((i) => {
           'id': i['item_id'], 'name': i['item_name'],
           'price': i['price'], 'quantity': i['quantity'],
-          'isParcel': (i['is_parcel'] as int? ?? 0) == 1,
+          'isParcel': asInt(i['is_parcel']) == 1,
           'note': (i['note'] as String?) ?? '',
         }).toList(),
       });
@@ -251,21 +253,19 @@ class POSServer {
     final items = (body['items'] as List);
     final total = items.fold<double>(0, (sum, i) => sum + ((i['price'] as num) * (i['quantity'] as num)));
 
-    // Auto-complete any 'printed' orders on this table before creating the new one.
-    // This happens when a bill was printed but not manually settled and the captain
-    // places a new order on the same table.
+    // NOTE: a printed-but-unpaid bill on this table is NOT auto-settled any
+    // more (that used to record unpaid bills as cash). The new items become a
+    // new open order on the same table; the POS merges them into the same bill
+    // (same bill number) and shows "bill changed — reprint".
     if (body['tableId'] != null) {
-      final printedOrders = await db.query('orders',
-        where: "table_id = ? AND status = 'printed'",
-        whereArgs: [body['tableId']]);
-      if (printedOrders.isNotEmpty) {
-        await db.update('orders', {
-          'status': 'completed',
-          'payment_method': 'cash',
-          'updated_at': now,
-        }, where: "table_id = ? AND status = 'printed'", whereArgs: [body['tableId']]);
-      }
+      await db.update('orders', {'status': 'active', 'updated_at': now},
+        where: "table_id = ? AND status = 'printed'", whereArgs: [body['tableId']]);
     }
+    // Pickup / delivery orders get their bill number right away; table orders
+    // keep the table's existing bill number (assigned when merged / printed).
+    final int billNumberForNew = body['tableId'] == null
+        ? asInt((await db.rawQuery("SELECT MAX(bill_number) AS m FROM orders WHERE DATE(created_at) = DATE('now','localtime')")).first['m']) + 1
+        : 0;
 
     await db.insert('orders', {
       'id': id,
@@ -278,6 +278,7 @@ class POSServer {
       'payment_method': 'cash',
       'status': 'active',
       'total': total,
+      'bill_number': billNumberForNew,
       'source': 'captain',
       'created_at': now,
       'updated_at': now,
@@ -298,21 +299,23 @@ class POSServer {
     // Update table status if dine-in
     if (body['tableId'] != null) {
       // Calculate total from ALL active orders on this table (old + new)
-      final allOrders = await db.query('orders', where: "table_id = ? AND status = 'active'", whereArgs: [body['tableId']]);
+      final allOrders = await db.query('orders', where: "table_id = ? AND status IN ('active','printed')", whereArgs: [body['tableId']]);
       double tableTotal = 0;
-      int tableItemCount = 0;
+      double tableItemCount = 0;
       for (final o in allOrders) {
         final orderItems = await db.query('order_items', where: "order_id = ?", whereArgs: [o['id']]);
         for (final oi in orderItems) {
-          tableTotal += (oi['price'] as num).toDouble() * (oi['quantity'] as num).toInt();
-          tableItemCount += (oi['quantity'] as num).toInt();
+          tableTotal += asDouble(oi['price']) * asDouble(oi['quantity']);
+          tableItemCount += asDouble(oi['quantity']);
         }
       }
       await db.update('tables', {
         'status': 'runningKOT',
-        'item_count': tableItemCount,
-        'amount': tableTotal,
-        'kot_time': now,
+        'item_count': tableItemCount.round(),
+        'amount': money(tableTotal),
+        // Timer starts when the table is first occupied and is never reset by
+        // later orders on the same table.
+        'kot_time': await _keepOrStartTimer(db, body['tableId'] as String, now),
       }, where: "id = ?", whereArgs: [body['tableId']]);
     }
 
@@ -342,7 +345,8 @@ class POSServer {
     for (int i = 1; i < existing.length; i++) {
       final secId = existing[i]['id'] as String;
       await db.delete('order_items', where: "order_id = ?", whereArgs: [secId]);
-      await db.delete('kots', where: "order_id = ?", whereArgs: [secId]);
+      // Keep KOT history: move the KOTs to the primary order.
+      await db.update('kots', {'order_id': primaryId}, where: "order_id = ?", whereArgs: [secId]);
       await db.delete('orders', where: "id = ?", whereArgs: [secId]);
     }
 
@@ -360,14 +364,19 @@ class POSServer {
       });
     }
 
-    // Update order total
-    await db.update('orders', {'total': total, 'updated_at': now}, where: "id = ?", whereArgs: [primaryId]);
+    // Update order total. Items changed → a printed bill is outdated.
+    await db.update('orders', {'total': money(total), 'status': 'active', 'updated_at': now}, where: "id = ?", whereArgs: [primaryId]);
 
-    // Update table
+    // Update table (timer untouched)
     await db.update('tables', {
-      'item_count': items.fold<int>(0, (sum, i) => sum + (i['quantity'] as num).toInt()),
-      'amount': total,
+      'status': items.isEmpty ? 'blank' : 'runningKOT',
+      'item_count': items.fold<double>(0, (sum, i) => sum + asDouble(i['quantity'])).round(),
+      'amount': money(total),
+      if (items.isEmpty) 'kot_time': null,
     }, where: "id = ?", whereArgs: [tableId]);
+    if (items.isEmpty) {
+      await db.update('orders', {'status': 'cancelled', 'updated_at': now}, where: "id = ?", whereArgs: [primaryId]);
+    }
 
     return Response.ok(jsonEncode({'success': true, 'orderId': primaryId}), headers: {'Content-Type': 'application/json'});
   }
@@ -387,7 +396,7 @@ class POSServer {
 
     // Move order to new table
     await db.update('orders', {'table_id': toTableId, 'table_label': toTableLabel, 'updated_at': DateTime.now().toIso8601String()},
-      where: "table_id = ? AND status = 'active'", whereArgs: [fromTableId]);
+      where: "table_id = ? AND status IN ('active','printed')", whereArgs: [fromTableId]);
 
     // Copy table status to destination
     final from = fromTable.first;
@@ -409,7 +418,7 @@ class POSServer {
     final tableId = body['tableId'] as String;
 
     // Gather all active items on this table for the bill
-    final orders = await db.query('orders', where: "table_id = ? AND status = 'active'", whereArgs: [tableId]);
+    final orders = await db.query('orders', where: "table_id = ? AND status IN ('active','printed')", whereArgs: [tableId], orderBy: 'created_at');
     final billItems = <Map<String, dynamic>>[];
     double subtotal = 0;
     String? tableLabel;
@@ -423,11 +432,21 @@ class POSServer {
       orderType ??= o['order_type'] as String?;
       final its = await db.query('order_items', where: "order_id = ?", whereArgs: [o['id']]);
       for (final it in its) {
-        final price = (it['price'] as num).toDouble();
-        final qty = (it['quantity'] as num).toInt();
+        final price = asDouble(it['price']);
+        final qty = asDouble(it['quantity'], 1);
         subtotal += price * qty;
         billItems.add({'name': it['item_name'], 'quantity': qty, 'price': price});
       }
+    }
+    subtotal = money(subtotal);
+    // Real bill number: the table's existing one (oldest open order), or the next of today.
+    int billNumber = 0;
+    for (final o in orders) {
+      if (asInt(o['bill_number']) > 0) { billNumber = asInt(o['bill_number']); break; }
+    }
+    if (billNumber == 0 && orders.isNotEmpty) {
+      billNumber = asInt((await db.rawQuery("SELECT MAX(bill_number) AS m FROM orders WHERE DATE(created_at) = DATE('now','localtime')")).first['m']) + 1;
+      await db.update('orders', {'bill_number': billNumber}, where: "id = ?", whereArgs: [orders.first['id']]);
     }
 
     // Print the bill if a bill printer is configured
@@ -436,7 +455,6 @@ class POSServer {
       final printService = PrintService();
       await printService.loadSettings();
       if (printService.billPrinter.isNotEmpty && billItems.isNotEmpty) {
-        final billNumber = DateTime.now().millisecondsSinceEpoch % 100000;
         printed = await printService.printBill(
           orderType: orderType ?? 'dineIn',
           tableLabel: tableLabel,
@@ -453,12 +471,12 @@ class POSServer {
     }
 
     // Mark order as 'printed' (not completed yet - POS will settle payment)
-    await db.update('orders', {'status': 'printed', 'updated_at': DateTime.now().toIso8601String()},
-      where: "table_id = ? AND status = 'active'", whereArgs: [tableId]);
+    final printedAt = DateTime.now().toIso8601String();
+    await db.update('orders', {'status': 'printed', 'grand_total': subtotal, 'printed_at': printedAt, 'updated_at': printedAt},
+      where: "table_id = ? AND status IN ('active','printed')", whereArgs: [tableId]);
 
-    // Update table status to 'printed' (shows on POS that bill is printed, awaiting payment)
-    // Reset the timer to now so it counts from when the bill was printed
-    await db.update('tables', {'status': 'printed', 'kot_time': DateTime.now().toIso8601String()}, where: "id = ?", whereArgs: [tableId]);
+    // Table shows "printed" (awaiting payment). The running timer is NOT reset.
+    await db.update('tables', {'status': 'printed', 'amount': subtotal}, where: "id = ?", whereArgs: [tableId]);
 
     return Response.ok(jsonEncode({'success': true, 'printed': printed}), headers: {'Content-Type': 'application/json'});
   }
@@ -480,7 +498,7 @@ class POSServer {
         where: "order_id = ? AND item_name = ? AND price = ? AND is_parcel = ? AND note = ?",
         whereArgs: [orderId, item['name'], item['price'], isParcel, note]);
       if (existing.isNotEmpty) {
-        final newQty = (existing.first['quantity'] as num).toInt() + (item['quantity'] as num).toInt();
+        final newQty = asDouble(existing.first['quantity']) + asDouble(item['quantity'], 1);
         await db.update('order_items', {'quantity': newQty},
           where: "id = ?", whereArgs: [existing.first['id']]);
       } else {
@@ -498,22 +516,29 @@ class POSServer {
 
     // Recalculate order total
     final allItems = await db.query('order_items', where: "order_id = ?", whereArgs: [orderId]);
-    final newTotal = allItems.fold<double>(0, (sum, i) => sum + ((i['price'] as num).toDouble() * (i['quantity'] as num).toInt()));
-    await db.update('orders', {'total': newTotal, 'updated_at': DateTime.now().toIso8601String()}, where: "id = ?", whereArgs: [orderId]);
+    final newTotal = allItems.fold<double>(0, (sum, i) => sum + asDouble(i['price']) * asDouble(i['quantity']));
+    // Items added after the bill was printed → bill must be reprinted.
+    await db.update('orders', {'total': money(newTotal), 'status': 'active', 'updated_at': DateTime.now().toIso8601String()},
+      where: "id = ? AND status IN ('active','printed')", whereArgs: [orderId]);
 
     // Update table amount (sum of all active orders on this table)
     if (tableId != null) {
-      final allOrders = await db.query('orders', where: "table_id = ? AND status = 'active'", whereArgs: [tableId]);
+      final allOrders = await db.query('orders', where: "table_id = ? AND status IN ('active','printed')", whereArgs: [tableId]);
       double tableTotal = 0;
-      int tableItemCount = 0;
+      double tableItemCount = 0;
       for (final o in allOrders) {
         final orderItems = await db.query('order_items', where: "order_id = ?", whereArgs: [o['id']]);
         for (final oi in orderItems) {
-          tableTotal += (oi['price'] as num).toDouble() * (oi['quantity'] as num).toInt();
-          tableItemCount += (oi['quantity'] as num).toInt();
+          tableTotal += asDouble(oi['price']) * asDouble(oi['quantity']);
+          tableItemCount += asDouble(oi['quantity']);
         }
       }
-      await db.update('tables', {'item_count': tableItemCount, 'amount': tableTotal, 'kot_time': DateTime.now().toIso8601String()}, where: "id = ?", whereArgs: [tableId]);
+      await db.update('tables', {
+        'status': 'runningKOT',
+        'item_count': tableItemCount.round(),
+        'amount': money(tableTotal),
+        'kot_time': await _keepOrStartTimer(db, tableId, DateTime.now().toIso8601String()),
+      }, where: "id = ?", whereArgs: [tableId]);
     }
 
     return Response.ok(jsonEncode({'success': true}), headers: {'Content-Type': 'application/json'});
@@ -538,7 +563,7 @@ class POSServer {
     final kotResult = await db.rawQuery(
       "SELECT MAX(kot_number) as max_kot FROM kots WHERE DATE(created_at) = DATE('now', 'localtime')",
     );
-    final kotNumber = ((kotResult.first['max_kot'] as int?) ?? 0) + 1;
+    final kotNumber = asInt(kotResult.first['max_kot']) + 1;
 
     final kotId = await db.insert('kots', {
       'order_id': orderId,
@@ -568,7 +593,7 @@ class POSServer {
           SELECT COUNT(*) as cnt FROM kots
           WHERE order_id = ? AND kot_number != ?
         ''', [orderId, kotNumber]);
-        if (((priorKots.first['cnt'] as int?) ?? 0) > 0) isRepeat = true;
+        if (asInt(priorKots.first['cnt']) > 0) isRepeat = true;
 
         // Split items into dine-in and parcel groups
         final dineInItems = items.where((i) => (i['isParcel'] ?? false) != true).toList();
@@ -585,9 +610,9 @@ class POSServer {
             customerName: customerName,
             customerMobile: customerMobile,
             items: dineInItems.map<Map<String, dynamic>>((i) => {
-              'name': i['name'] as String,
-              'quantity': i['quantity'] as int,
-              'note': (i['note'] ?? '') as String,
+              'name': asStr(i['name']),
+              'quantity': asDouble(i['quantity'], 1),
+              'note': asStr(i['note']),
             }).toList(),
             isRepeatKOT: isRepeat,
             orderNote: orderNote,
@@ -604,9 +629,9 @@ class POSServer {
             customerName: customerName,
             customerMobile: customerMobile,
             items: parcelItems.map<Map<String, dynamic>>((i) => {
-              'name': i['name'] as String,
-              'quantity': i['quantity'] as int,
-              'note': (i['note'] ?? '') as String,
+              'name': asStr(i['name']),
+              'quantity': asDouble(i['quantity'], 1),
+              'note': asStr(i['note']),
             }).toList(),
             isParcelKOT: true,
             orderNote: orderNote,
@@ -621,18 +646,20 @@ class POSServer {
           try {
             final allOrderItems = await db.query('order_items', where: "order_id = ?", whereArgs: [orderId]);
             final billItems = allOrderItems.map<Map<String, dynamic>>((i) => {
-              'name': i['item_name'] as String,
-              'quantity': (i['quantity'] as num).toInt(),
-              'price': (i['price'] as num).toDouble(),
+              'name': asStr(i['item_name']),
+              'quantity': asDouble(i['quantity'], 1),
+              'price': asDouble(i['price']),
             }).toList();
-            final subtotal = billItems.fold<double>(0, (s, i) => s + ((i['price'] as double) * (i['quantity'] as int)));
+            final subtotal = money(billItems.fold<double>(0, (s, i) => s + (i['price'] as double) * (i['quantity'] as double)));
+            final orderBill = await db.query('orders', columns: ['bill_number'], where: 'id = ?', whereArgs: [orderId]);
+            final pickupBillNo = orderBill.isNotEmpty && asInt(orderBill.first['bill_number']) > 0 ? asInt(orderBill.first['bill_number']) : kotNumber;
             if (billItems.isNotEmpty) {
               await printService.printBill(
                 orderType: orderType,
                 tableLabel: tableLabel,
                 customerName: customerName,
                 customerMobile: customerMobile,
-                billNumber: kotNumber,
+                billNumber: pickupBillNo,
                 items: billItems,
                 subtotal: subtotal,
                 grandTotal: subtotal,
@@ -648,12 +675,13 @@ class POSServer {
         if (allParcel && printService.autoPrintBill && printService.billPrinter.isNotEmpty) {
           try {
             final billItems = items.map<Map<String, dynamic>>((i) => {
-              'name': i['name'] as String,
-              'quantity': (i['quantity'] as num).toInt(),
-              'price': (i['price'] as num).toDouble(),
+              'name': asStr(i['name']),
+              'quantity': asDouble(i['quantity'], 1),
+              'price': asDouble(i['price']),
             }).toList();
-            final subtotal = billItems.fold<double>(0, (s, i) => s + ((i['price'] as double) * (i['quantity'] as int)));
-            final billNumber = kotNumber;
+            final subtotal = money(billItems.fold<double>(0, (s, i) => s + (i['price'] as double) * (i['quantity'] as double)));
+            final ob = await db.query('orders', columns: ['bill_number'], where: 'id = ?', whereArgs: [orderId]);
+            final billNumber = ob.isNotEmpty && asInt(ob.first['bill_number']) > 0 ? asInt(ob.first['bill_number']) : kotNumber;
             await printService.printBill(
               orderType: orderType,
               tableLabel: tableLabel,
@@ -691,6 +719,17 @@ class POSServer {
     return Response.ok(jsonEncode({'success': true, 'kotNumber': kotNumber, 'printed': printed}), headers: {'Content-Type': 'application/json'});
   }
 
+  /// Returns the table's existing timer start if the table is already
+  /// occupied, otherwise [now]. Adding items never restarts the timer.
+  Future<String> _keepOrStartTimer(DatabaseExecutor db, String tableId, String now) async {
+    final t = await db.query('tables', columns: ['status', 'kot_time'], where: 'id = ?', whereArgs: [tableId]);
+    if (t.isEmpty) return now;
+    final status = asStr(t.first['status'], 'blank');
+    final existing = t.first['kot_time'] as String?;
+    if (status != 'blank' && existing != null && DateTime.tryParse(existing) != null) return existing;
+    return now;
+  }
+
   /// Start a background retry timer for failed prints
   void _startRetryTimer() {
     if (_retrying || _printQueue.isEmpty) return;
@@ -719,9 +758,9 @@ class POSServer {
           tableLabel: job['tableLabel'] as String?,
           captainName: job['captainName'] as String?,
           items: (job['items'] as List).map<Map<String, dynamic>>((i) => {
-            'name': (i['name'] ?? '') as String,
-            'quantity': (i['quantity'] ?? 1) as int,
-            'note': (i['note'] ?? '') as String,
+            'name': asStr(i['name']),
+            'quantity': asDouble(i['quantity'], 1),
+            'note': asStr(i['note']),
           }).toList(),
         );
         if (printed) {

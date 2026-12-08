@@ -157,7 +157,7 @@ class _CaptainAppState extends State<CaptainApp> {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.receipt_long, size: 14, color: Colors.white),
                   const SizedBox(width: 5),
-                  Text('${_cart.fold<int>(0, (s, i) => s + (i['quantity'] as int))}', style: GoogleFonts.poppins(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+                  Text('${_cart.fold<int>(0, (s, i) => s + (i['quantity'] as num).round())}', style: GoogleFonts.poppins(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
                 ])),
             ),
           ),
@@ -472,13 +472,13 @@ class _CaptainAppState extends State<CaptainApp> {
       for (final i in (order['items'] as List)) {
         final key = '${i['name']}|${i['price']}|${(i['isParcel'] ?? false)}|${(i['note'] ?? '')}';
         if (mergedItems.containsKey(key)) {
-          mergedItems[key]!['quantity'] = (mergedItems[key]!['quantity'] as int) + (i['quantity'] as num).toInt();
+          mergedItems[key]!['quantity'] = _q((mergedItems[key]!['quantity'] as num) + (i['quantity'] as num));
         } else {
           mergedItems[key] = {
             'id': i['id'] ?? '',
             'name': i['name'] as String,
             'price': (i['price'] as num).toDouble(),
-            'quantity': (i['quantity'] as num).toInt(),
+            'quantity': _q(i['quantity'] as num),
             'note': (i['note'] ?? '') as String,
             'isParcel': (i['isParcel'] ?? false) == true,
           };
@@ -554,7 +554,7 @@ class _CaptainAppState extends State<CaptainApp> {
           final hasV = (item['variants'] as List).isNotEmpty;
           final cartIdx = _cart.indexWhere((c) => (c['id'] as String).startsWith(item['id'] as String));
           final inCart = cartIdx >= 0;
-          final qty = inCart ? _cart[cartIdx]['quantity'] as int : 0;
+          final qty = inCart ? (_cart[cartIdx]['quantity'] as num).round() : 0;
           return GestureDetector(
             onTap: () => hasV ? _pickVariant(item) : _addToCart(item, (item['price'] as num).toDouble(), null),
             onLongPress: () => _showItemNoteDialog(item),
@@ -1460,3 +1460,7 @@ class _ReviewScreenState extends State<_ReviewScreen> {
     }
   }
 }
+
+
+/// Server quantities may arrive as 1.0 (REAL column). Show whole numbers as int.
+num _q(num v) => v == v.roundToDouble() ? v.round() : v;

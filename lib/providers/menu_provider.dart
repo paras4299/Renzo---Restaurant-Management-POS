@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../data/database_helper.dart';
 import '../models/menu_model.dart';
+import '../utils/db_num.dart';
 
 class MenuProvider extends ChangeNotifier {
   List<MenuCategory> _categories = [];
@@ -38,7 +39,7 @@ class MenuProvider extends ChangeNotifier {
           displayName: (i['display_name'] as String?) ?? '',
           price: (i['price'] as num).toDouble(),
           category: cat['name'] as String,
-          isVeg: (i['is_veg'] as int) == 1,
+          isVeg: asInt(i['is_veg'], 1) == 1,
           variants: variants.map((v) => ItemVariant(name: v['variant_name'] as String, price: (v['price'] as num).toDouble())).toList(),
         ));
       }
@@ -56,8 +57,8 @@ class MenuProvider extends ChangeNotifier {
           displayName: (i['display_name'] as String?) ?? '',
           price: (i['price'] as num).toDouble(),
           category: cat['name'] as String,
-          isVeg: (i['is_veg'] as int) == 1,
-          isAvailable: (i['is_available'] as int) == 1,
+          isVeg: asInt(i['is_veg'], 1) == 1,
+          isAvailable: asInt(i['is_available'], 1) == 1,
           variants: variants.map((v) => ItemVariant(name: v['variant_name'] as String, price: (v['price'] as num).toDouble())).toList(),
         ));
       }
@@ -76,7 +77,7 @@ class MenuProvider extends ChangeNotifier {
     final db = await DatabaseHelper.database;
     final catId = const Uuid().v4();
     final countResult = await db.rawQuery('SELECT COUNT(*) as cnt FROM categories');
-    final sortOrder = (countResult.first['cnt'] as int?) ?? 0;
+    final sortOrder = asInt(countResult.first['cnt']);
     await db.insert('categories', {'id': catId, 'name': name, 'display_name': '', 'sort_order': sortOrder});
     await loadMenu();
   }

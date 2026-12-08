@@ -19,8 +19,16 @@ class DatabaseHelper {
     return await dbFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 17,
+        // v24: bill totals/print tracking columns + order_item_changes audit.
+        // Kept above every previously shipped build (latest live DB was v23) so
+        // an existing restaurant DB opens as an upgrade, never a downgrade.
+        version: 24,
         onCreate: _onCreate,
+        // Never wipe data if an older build ever opens a newer DB.
+        onDowngrade: (db, oldVersion, newVersion) async {},
+        // Runs on every start: idempotently adds any missing column/table/index
+        // so a DB created by ANY earlier or later build works with this code.
+        onOpen: ensureSchema,
         onUpgrade: (db, oldVersion, newVersion) async {
           // Migration to v17: add order_note column to orders
           if (oldVersion < 17) {
@@ -76,7 +84,85 @@ class DatabaseHelper {
     );
   }
 
+  static Future<Set<String>> _columns(Database db, String table) async {
+    final rows = await db.rawQuery('PRAGMA table_info($table)');
+    return rows.map((r) => (r['name'] ?? '').toString()).toSet();
+  }
+
+  static Future<void> _addColumnIfMissing(Database db, String table, String column, String ddl) async {
+    try {
+      final cols = await _columns(db, table);
+      if (!cols.contains(column)) {
+        await db.execute('ALTER TABLE $table ADD COLUMN $column $ddl');
+      }
+    } catch (e) {
+      // Never block app start because of a migration detail.
+      // ignore: avoid_print
+      print('ensureSchema: could not add $table.$column: $e');
+    }
+  }
+
+  /// Idempotent schema repair. Safe to run on every open.
+  static Future<void> ensureSchema(Database db) async {
+    // Make sure every base table exists (CREATE IF NOT EXISTS).
+    await _onCreate(db, 24);
+
+    // Columns that older or newer builds may or may not have.
+    await _addColumnIfMissing(db, 'categories', 'display_name', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(db, 'categories', 'sort_order', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'menu_items', 'display_name', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(db, 'tables', 'kot_time', 'TEXT');
+    await _addColumnIfMissing(db, 'tables', 'minutes_elapsed', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'tables', 'sort_order', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'orders', 'bill_number', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'orders', 'source', "TEXT DEFAULT 'pos'");
+    await _addColumnIfMissing(db, 'orders', 'order_note', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(db, 'orders', 'captain_name', 'TEXT');
+    await _addColumnIfMissing(db, 'orders', 'customer_address', 'TEXT');
+    await _addColumnIfMissing(db, 'orders', 'customer_locality', 'TEXT');
+    // v24 — billing breakdown + print tracking (used by reports)
+    await _addColumnIfMissing(db, 'orders', 'discount', 'REAL DEFAULT 0');
+    await _addColumnIfMissing(db, 'orders', 'tax', 'REAL DEFAULT 0');
+    await _addColumnIfMissing(db, 'orders', 'delivery_charge', 'REAL DEFAULT 0');
+    await _addColumnIfMissing(db, 'orders', 'grand_total', 'REAL DEFAULT 0');
+    await _addColumnIfMissing(db, 'orders', 'paid_amount', 'REAL DEFAULT 0');
+    await _addColumnIfMissing(db, 'orders', 'print_count', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'orders', 'printed_at', 'TEXT');
+    await _addColumnIfMissing(db, 'orders', 'settled_at', 'TEXT');
+    await _addColumnIfMissing(db, 'order_items', 'is_parcel', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'order_items', 'note', "TEXT DEFAULT ''");
+    await _addColumnIfMissing(db, 'kot_items', 'is_parcel', 'INTEGER DEFAULT 0');
+    await _addColumnIfMissing(db, 'kot_items', 'note', "TEXT DEFAULT ''");
+
+    // Indexes (cheap, IF NOT EXISTS) — keep reports & 3s home refresh fast.
+    const indexes = [
+      'CREATE INDEX IF NOT EXISTS idx_orders_table_status ON orders(table_id, status)',
+      'CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id)',
+      'CREATE INDEX IF NOT EXISTS idx_order_items_item ON order_items(item_id)',
+      'CREATE INDEX IF NOT EXISTS idx_kots_order ON kots(order_id)',
+      'CREATE INDEX IF NOT EXISTS idx_kot_items_kot ON kot_items(kot_id)',
+      'CREATE INDEX IF NOT EXISTS idx_item_changes_order ON order_item_changes(order_id)',
+    ];
+    for (final sql in indexes) {
+      try { await db.execute(sql); } catch (_) {}
+    }
+  }
+
   static Future<void> _onCreate(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS order_item_changes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id TEXT NOT NULL,
+        table_label TEXT,
+        item_name TEXT NOT NULL,
+        price REAL DEFAULT 0,
+        qty_change REAL NOT NULL,
+        after_print INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS captain_users (
         id TEXT PRIMARY KEY,
@@ -170,7 +256,7 @@ class DatabaseHelper {
         item_id TEXT NOT NULL,
         item_name TEXT NOT NULL,
         price REAL NOT NULL,
-        quantity INTEGER DEFAULT 1,
+        quantity REAL DEFAULT 1,
         is_parcel INTEGER DEFAULT 0,
         note TEXT DEFAULT '',
         FOREIGN KEY (order_id) REFERENCES orders(id)
@@ -193,7 +279,7 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kot_id INTEGER NOT NULL,
         item_name TEXT NOT NULL,
-        quantity INTEGER NOT NULL,
+        quantity REAL NOT NULL,
         note TEXT DEFAULT '',
         is_parcel INTEGER DEFAULT 0,
         FOREIGN KEY (kot_id) REFERENCES kots(id)

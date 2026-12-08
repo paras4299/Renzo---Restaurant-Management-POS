@@ -2,6 +2,45 @@ enum OrderType { dineIn, delivery, pickUp }
 
 enum PaymentMethod { cash, card, due, other }
 
+/// Never-throwing parsers. The DB can contain values written by other screens
+/// or other builds (e.g. 'upi', 'part', 'not_paid', 'pickup') — a plain
+/// `firstWhere` without orElse crashes the whole order list on those.
+OrderType parseOrderType(Object? raw) {
+  final s = (raw ?? '').toString().toLowerCase().replaceAll('_', '').replaceAll(' ', '');
+  for (final t in OrderType.values) {
+    if (t.name.toLowerCase() == s) return t;
+  }
+  if (s == 'pickup' || s == 'takeaway' || s == 'parcel') return OrderType.pickUp;
+  if (s == 'delivery' || s == 'homedelivery') return OrderType.delivery;
+  return OrderType.dineIn;
+}
+
+PaymentMethod parsePaymentMethod(Object? raw) {
+  final s = (raw ?? '').toString().toLowerCase();
+  for (final p in PaymentMethod.values) {
+    if (p.name == s) return p;
+  }
+  if (s == 'upi' || s == 'online' || s == 'part') return PaymentMethod.other;
+  if (s == 'not_paid' || s == 'notpaid') return PaymentMethod.due;
+  return PaymentMethod.cash;
+}
+
+/// Human label for any stored payment method string.
+String paymentLabel(Object? raw) {
+  final s = (raw ?? '').toString().toLowerCase();
+  switch (s) {
+    case 'cash': return 'Cash';
+    case 'card': return 'Card';
+    case 'due': return 'Due';
+    case 'not_paid': return 'Not Paid';
+    case 'upi': return 'UPI';
+    case 'part': return 'Part';
+    case 'other': return 'Other / UPI';
+    case '': return 'Unknown';
+    default: return s[0].toUpperCase() + s.substring(1);
+  }
+}
+
 class OrderItem {
   final String id;
   final String name;

@@ -7,6 +7,7 @@ import '../models/table_model.dart';
 import '../providers/menu_provider.dart';
 import '../providers/order_provider.dart';
 import '../providers/table_provider.dart';
+import '../utils/db_num.dart';
 import '../utils/print_service.dart';
 import '../widgets/menu_item_card.dart';
 import '../widgets/sidebar.dart';
@@ -63,21 +64,47 @@ class _BillingScreenState extends State<BillingScreen> {
   // Used so KOT only persists/prints items NEWLY added in this session
   // (prevents doubling totals when reopening a running table via eye icon).
   final Map<String, double> _resumedQuantities = {};
+  // Open order this screen is editing (loaded from DB). Null for a new order.
+  String? _orderId;
+  int _billNumber = 0;
+  // Bill for the saved items has been printed and nothing changed since.
+  bool _billPrinted = false;
+  // Buttons stay disabled until the saved order has loaded from the DB, so a
+  // quick click can never overwrite the table with an empty/partial cart.
+  bool _ready = false;
+  // Prevents double taps on Save/KOT/Settle running the same action twice.
+  bool _busy = false;
+  int _loadAttempts = 0;
   int? _editingQtyIndex;
   final TextEditingController _qtyEditController = TextEditingController();
   final FocusNode _qtyFocusNode = FocusNode();
 
-  String _itemKey(OrderItem i) => '${i.name}|${i.price}|${i.isParcel ? 1 : 0}|${i.note}';
+  String _itemKey(OrderItem i) => OrderProvider.itemKey(i);
 
   /// Returns the table only when the current order type is Dine In.
   /// If the user switched to Pickup/Delivery after opening from a table, ignore the table.
   TableItem? get _effectiveTable => _currentOrderType == OrderType.dineIn ? widget.table : null;
 
-  /// True when the table bill is already printed — show simplified settle panel.
-  /// Also true when opened from recent orders with an explicit orderId (pickup/delivery).
-  bool get _isSettleMode =>
-      (widget.table != null && widget.table!.status == TableStatus.printed) ||
-      (widget.orderId != null && widget.table == null);
+  /// Settle panel is shown when the bill is printed (table or pickup/delivery
+  /// opened from Recent). Items can STILL be added / removed in this mode —
+  /// the bill is then re-printed with the same bill number.
+  bool get _isSettleMode => _billPrinted || (widget.orderId != null && widget.table == null && _orderId != null);
+
+  /// Current cart differs from what is saved in the DB.
+  bool get _isDirty {
+    final cur = <String, double>{};
+    for (final it in _orderItems) {
+      cur[_itemKey(it)] = (cur[_itemKey(it)] ?? 0) + it.quantity;
+    }
+    if (cur.length != _resumedQuantities.length) return true;
+    for (final e in cur.entries) {
+      if (((_resumedQuantities[e.key] ?? -1) - e.value).abs() > 0.0001) return true;
+    }
+    return false;
+  }
+
+  /// Quantity of this line that is already saved (sent to kitchen / on bill).
+  double _savedQtyOf(OrderItem i) => _resumedQuantities[_itemKey(i)] ?? 0;
 
   @override
   void initState() {
@@ -101,111 +128,112 @@ class _BillingScreenState extends State<BillingScreen> {
     if (widget.orderNote != null && widget.orderNote!.isNotEmpty) {
       _orderNote = widget.orderNote!;
     }
-    if (widget.resumeItems != null && widget.resumeItems!.isNotEmpty) {
-      _orderItems.addAll(widget.resumeItems!);
-      for (final it in widget.resumeItems!) {
-        _resumedQuantities[_itemKey(it)] = (_resumedQuantities[_itemKey(it)] ?? 0.0) + it.quantity;
-      }
-    } else if (widget.table != null && widget.table!.status == TableStatus.printed) {
-      // Printed table opened without resumeItems — auto-load from DB
-      WidgetsBinding.instance.addPostFrameCallback((_) => _loadSettleItems());
+    // The DB is the single source of truth for anything already saved.
+    // Opening a running/printed table (any entry point: tap, eye icon, recent
+    // orders) always loads the FULL saved order, so items can be added,
+    // reduced or removed at any stage — before KOT, after KOT, after bill print.
+    if (widget.table != null || widget.orderId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadExistingOrder());
+    } else {
+      if (widget.resumeItems != null) _orderItems.addAll(widget.resumeItems!.map(_copyItem));
+      _ready = true;
     }
     _loadLanguageSetting();
   }
 
-  Future<void> _loadSettleItems() async {
-    if (widget.table == null) return;
-    final db = await DatabaseHelper.database;
-    final orders = await db.query('orders',
-      where: "table_id = ? AND (status = 'active' OR status = 'printed')",
-      whereArgs: [widget.table!.id]);
-    final allItems = <OrderItem>[];
-    for (final order in orders) {
-      final rows = await db.query('order_items', where: "order_id = ?", whereArgs: [order['id']]);
-      for (final i in rows) {
-        allItems.add(OrderItem(
-          id: i['item_id'] as String,
-          name: i['item_name'] as String,
-          price: (i['price'] as num).toDouble(),
-          quantity: (i['quantity'] as num).toDouble(),
-          isParcel: (i['is_parcel'] as int? ?? 0) == 1,
-          note: (i['note'] as String?) ?? '',
-        ));
+  static OrderItem _copyItem(OrderItem i) => OrderItem(
+      id: i.id, name: i.name, price: i.price, quantity: i.quantity, isParcel: i.isParcel, note: i.note);
+
+  Future<void> _loadExistingOrder() async {
+    final orderProvider = context.read<OrderProvider>();
+    TableCart cart = const TableCart();
+    try {
+      if (widget.table != null) {
+        cart = await orderProvider.loadTableCart(widget.table!.id);
+      }
+      if (cart.orderId == null && widget.orderId != null && widget.orderId!.isNotEmpty) {
+        cart = await orderProvider.loadOrderCart(widget.orderId!);
+      }
+      final db = await DatabaseHelper.database;
+      double savedDiscount = 0, savedDelivery = 0;
+      if (cart.orderId != null) {
+        final row = await db.query('orders', columns: ['discount', 'delivery_charge'], where: 'id = ?', whereArgs: [cart.orderId]);
+        if (row.isNotEmpty) {
+          savedDiscount = asDouble(row.first['discount']);
+          savedDelivery = asDouble(row.first['delivery_charge']);
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _orderItems.clear();
+        _resumedQuantities.clear();
+        _orderItems.addAll(cart.items.map(_copyItem));
+        for (final it in cart.items) {
+          _resumedQuantities[_itemKey(it)] = (_resumedQuantities[_itemKey(it)] ?? 0.0) + it.quantity;
+        }
+        _orderId = cart.orderId;
+        _billNumber = cart.billNumber;
+        _billPrinted = cart.isPrinted;
+        if (cart.orderId != null && widget.table == null) _currentOrderType = cart.type;
+        if ((_orderNote.isEmpty) && (cart.orderNote?.isNotEmpty ?? false)) _orderNote = cart.orderNote!;
+        final c = cart.customer;
+        if (c != null && _customer.name.isEmpty && _customer.mobile.isEmpty) {
+          _customer
+            ..name = c.name
+            ..mobile = c.mobile
+            ..address = c.address
+            ..locality = c.locality;
+          _customerNameController.text = c.name;
+          _customerMobileController.text = c.mobile;
+          _customerAddressController.text = c.address;
+          _customerLocalityController.text = c.locality;
+        }
+        // Restore discount / delivery used on the printed bill so settling
+        // doesn't silently drop them.
+        if (savedDiscount > 0) {
+          _discountIsPercent = false;
+          _discountFlat = savedDiscount;
+          _discountController.text = savedDiscount.toStringAsFixed(savedDiscount % 1 == 0 ? 0 : 2);
+        }
+        if (savedDelivery > 0) {
+          _deliveryCharge = savedDelivery;
+          _deliveryController.text = savedDelivery.toStringAsFixed(savedDelivery % 1 == 0 ? 0 : 2);
+        }
+        // Items carried over from a held order / "Select Table" are NEW items:
+        // add them on top of what is saved.
+        if (widget.orderId == null && widget.resumeItems != null) {
+          for (final it in widget.resumeItems!) {
+            final idx = _orderItems.indexWhere((o) => _itemKey(o) == _itemKey(it));
+            if (idx >= 0) {
+              _orderItems[idx].quantity += it.quantity;
+            } else {
+              _orderItems.add(_copyItem(it));
+            }
+          }
+        }
+        _ready = true;
+      });
+    } catch (e) {
+      // Never let the user edit on top of an order we could not read — saving
+      // would overwrite it. Retry a few times, then ask them to reopen.
+      if (!mounted) return;
+      _loadAttempts++;
+      if (_loadAttempts < 4) {
+        Future.delayed(const Duration(milliseconds: 800), () { if (mounted) _loadExistingOrder(); });
+      } else {
+        _msg('Could not load the saved order ($e). Please go back and open the table again.');
       }
     }
-    if (!mounted || allItems.isEmpty) return;
-    setState(() {
-      _orderItems.addAll(allItems);
-      for (final it in allItems) {
-        _resumedQuantities[_itemKey(it)] = (_resumedQuantities[_itemKey(it)] ?? 0.0) + it.quantity;
-      }
-    });
   }
 
-  /// Loads the FULL saved order (old + new) for this table into the cart on
-  /// demand (View Order button), so the captain/cashier can see and edit
-  /// everything. Sets the resumed snapshot so a later KOT only sends the delta.
+  /// Re-reads the saved order from the DB (discarding unsaved edits).
   Future<void> _loadFullOrderIntoCart() async {
-    if (widget.table == null) { _msg('No table selected'); return; }
-    final db = await DatabaseHelper.database;
-    final orders = await db.query('orders',
-      where: "table_id = ? AND (status = 'active' OR status = 'printed')",
-      whereArgs: [widget.table!.id]);
-    final allItems = <OrderItem>[];
-    for (final order in orders) {
-      final rows = await db.query('order_items', where: "order_id = ?", whereArgs: [order['id']]);
-      for (final i in rows) {
-        allItems.add(OrderItem(
-          id: i['item_id'] as String,
-          name: i['item_name'] as String,
-          price: (i['price'] as num).toDouble(),
-          quantity: (i['quantity'] as num).toDouble(),
-          isParcel: (i['is_parcel'] as int? ?? 0) == 1,
-          note: (i['note'] as String?) ?? '',
-        ));
-      }
+    if (_isDirty) {
+      final ok = await _confirm('Discard unsaved changes?', 'Reload the saved order and discard the changes made on this screen?', 'Reload');
+      if (!ok) return;
     }
-    if (!mounted) return;
-    if (allItems.isEmpty) { _msg('No saved order on this table yet'); return; }
-    setState(() {
-      _orderItems
-        ..clear()
-        ..addAll(allItems);
-      _resumedQuantities.clear();
-      for (final it in allItems) {
-        _resumedQuantities[_itemKey(it)] = (_resumedQuantities[_itemKey(it)] ?? 0.0) + it.quantity;
-      }
-    });
-  }
-
-  /// Returns only items (with quantities) newly added in this session.
-  /// Used to drive saveOrUpdateOrder + KOT printing so we never re-save existing items.
-  List<OrderItem> _deltaItems() {
-    if (_resumedQuantities.isEmpty) return List.from(_orderItems);
-    final currentQty = <String, double>{};
-    final firstByKey = <String, OrderItem>{};
-    for (final it in _orderItems) {
-      final k = _itemKey(it);
-      currentQty[k] = (currentQty[k] ?? 0.0) + it.quantity;
-      firstByKey.putIfAbsent(k, () => it);
-    }
-    final delta = <OrderItem>[];
-    currentQty.forEach((k, qty) {
-      final original = _resumedQuantities[k] ?? 0.0;
-      final diff = qty - original;
-      if (diff > 0.001) {
-        final src = firstByKey[k]!;
-        delta.add(OrderItem(
-          id: src.id,
-          name: src.name,
-          price: src.price,
-          quantity: diff,
-          isParcel: src.isParcel,
-          note: src.note,
-        ));
-      }
-    });
-    return delta;
+    setState(() => _ready = false);
+    await _loadExistingOrder();
   }
 
   Future<void> _loadLanguageSetting() async {
@@ -249,11 +277,12 @@ class _BillingScreenState extends State<BillingScreen> {
   }
 
   void _addItemToOrder(MenuItem item) {
+    if (!_ready) return;
     if (item.hasVariants) {
       _showVariantPicker(item);
     } else {
       setState(() {
-        final idx = _orderItems.indexWhere((o) => o.id == item.id);
+        final idx = _orderItems.indexWhere((o) => o.id == item.id && o.note.isEmpty && !o.isParcel);
         if (idx >= 0) {
           _orderItems[idx].quantity += 1;
         } else {
@@ -381,7 +410,7 @@ class _BillingScreenState extends State<BillingScreen> {
                         final variantId = '${item.id}_${variant.name.toLowerCase().replaceAll(' ', '_')}';
                         final variantName = '${item.name} (${variant.name})';
                         setState(() {
-                          final idx = _orderItems.indexWhere((o) => o.id == variantId);
+                          final idx = _orderItems.indexWhere((o) => o.id == variantId && o.note.isEmpty && !o.isParcel);
                           if (idx >= 0) {
                             _orderItems[idx].quantity += 1;
                           } else {
@@ -424,13 +453,55 @@ class _BillingScreenState extends State<BillingScreen> {
   void _incrementQty(int index) => setState(() => _orderItems[index].quantity += 1);
 
   void _decrementQty(int index) {
+    if (index < 0 || index >= _orderItems.length) return;
+    final item = _orderItems[index];
+    if (item.quantity > 1) {
+      setState(() => item.quantity -= 1);
+    } else {
+      _removeItem(index);
+    }
+  }
+
+  /// Removes a cart line. Lines already saved (sent to kitchen / on a printed
+  /// bill) ask for confirmation first, so nothing disappears by a mis-tap.
+  Future<void> _removeItem(int index) async {
+    if (index < 0 || index >= _orderItems.length) return;
+    final item = _orderItems[index];
+    if (_savedQtyOf(item) > 0) {
+      final where = _billPrinted ? 'is on the printed bill' : 'was already sent to the kitchen';
+      final ok = await _confirm(
+        'Remove ${item.name}?',
+        'This item $where. It will be removed from the order${_billPrinted ? ' and the bill must be printed again' : ''}.',
+        'Remove',
+      );
+      if (!ok || !mounted) return;
+    }
     setState(() {
-      if (_orderItems[index].quantity > 1) {
-        _orderItems[index].quantity -= 1;
-      } else {
-        _orderItems.removeAt(index);
-      }
+      final i = _orderItems.indexOf(item);
+      if (i >= 0) _orderItems.removeAt(i);
+      _checkedItems.clear();
+      _editingQtyIndex = null;
     });
+  }
+
+  Future<bool> _confirm(String title, String message, String okLabel) async {
+    final r = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: SizedBox(width: 360, child: Text(message, style: const TextStyle(fontSize: 13, color: Color(0xFF555555)))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD32F2F)),
+            child: Text(okLabel, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
+    return r == true;
   }
 
   void _startQtyEdit(int index) {
@@ -441,13 +512,16 @@ class _BillingScreenState extends State<BillingScreen> {
   }
 
   void _commitQtyEdit(int index) {
+    if (_editingQtyIndex != index) return; // already committed (submit + tap-outside)
     final val = double.tryParse(_qtyEditController.text.trim());
     setState(() {
       _editingQtyIndex = null;
-      if (val != null && val > 0) {
+      if (index >= 0 && index < _orderItems.length && val != null && val > 0 && val <= 9999) {
         _orderItems[index].quantity = val;
       }
     });
+    // Typing 0 removes the line (with confirmation if it was saved).
+    if (val != null && val == 0) _removeItem(index);
   }
 
   String _fmtQty(double q) => q % 1 == 0 ? q.toInt().toString() : q.toString();
@@ -721,16 +795,77 @@ class _BillingScreenState extends State<BillingScreen> {
           _buildOrderTypeTabs(),
           _buildOrderHeader(),
           _buildItemsHeader(),
-          Expanded(child: _buildItemsList()),
+          Expanded(
+            child: !_ready
+                ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFFE53935))),
+                    SizedBox(height: 10),
+                    Text('Loading saved order…', style: TextStyle(fontSize: 12, color: Color(0xFF888888))),
+                  ]))
+                : _buildItemsList(),
+          ),
+          if (_ready && _orderId != null) _buildStatusBanner(),
           _buildTotalBar(),
-          if (_isSettleMode)
-            _buildSettlePanel()
-          else ...[
-            _buildPaymentBar(),
-            _buildActionButtons(),
-          ],
+          AbsorbPointer(
+            absorbing: _busy || !_ready,
+            child: Opacity(
+              opacity: (_busy || !_ready) ? 0.55 : 1,
+              child: _isSettleMode
+                  ? _buildSettlePanel()
+                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                      _buildPaymentBar(),
+                      _buildActionButtons(),
+                    ]),
+            ),
+          ),
         ],
       ),
+    );
+  }
+
+  /// Shows the bill number, print state and unsaved changes of a saved order.
+  Widget _buildStatusBanner() {
+    final dirty = _isDirty;
+    final Color color;
+    final IconData icon;
+    final String text;
+    if (dirty && _billPrinted) {
+      color = const Color(0xFFE65100);
+      icon = Icons.warning_amber_rounded;
+      text = 'Bill #$_billNumber changed after printing — use "Save & Print" to print the updated bill';
+    } else if (dirty) {
+      color = const Color(0xFF1565C0);
+      icon = Icons.edit_outlined;
+      text = 'Unsaved changes on Bill #$_billNumber — press KOT or Save to apply';
+    } else if (_billPrinted) {
+      color = const Color(0xFF2E7D32);
+      icon = Icons.receipt_long_outlined;
+      text = 'Bill #$_billNumber printed — you can still add or remove items';
+    } else {
+      color = const Color(0xFF5A5F72);
+      icon = Icons.receipt_outlined;
+      text = 'Bill #$_billNumber · running order';
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.07),
+        border: Border(top: BorderSide(color: color.withValues(alpha: 0.25))),
+      ),
+      child: Row(children: [
+        Icon(icon, size: 15, color: color),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color))),
+        if (dirty)
+          InkWell(
+            onTap: _loadFullOrderIntoCart,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Text('Undo', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color, decoration: TextDecoration.underline)),
+            ),
+          ),
+      ]),
     );
   }
 
@@ -755,10 +890,17 @@ class _BillingScreenState extends State<BillingScreen> {
     final isActive = _currentOrderType == type;
     return Expanded(
       child: InkWell(
-        onTap: () => setState(() {
-          _currentOrderType = type;
-          _showCustomerForm = false;
-        }),
+        onTap: () {
+          if (type == _currentOrderType) return;
+          if (widget.table != null && _orderId != null && type != OrderType.dineIn) {
+            _msg('This table already has a saved order. Settle it or move it with "Change Table".');
+            return;
+          }
+          setState(() {
+            _currentOrderType = type;
+            _showCustomerForm = false;
+          });
+        },
         child: Container(
           decoration: BoxDecoration(
             color: isActive ? activeColor : Colors.transparent,
@@ -859,7 +1001,7 @@ class _BillingScreenState extends State<BillingScreen> {
           if (isDineIn) _hIconTap(Icons.merge_outlined, () => _showMergeBillDialog()),
           // View full order (old + new) - only on a DIRECT table click
           // (hidden when opened via the eye icon, which already loads everything)
-          if (isDineIn && widget.table != null && widget.table!.status != TableStatus.blank && widget.resumeItems == null)
+          if (_orderId != null && _isDirty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: MouseRegion(
@@ -877,7 +1019,7 @@ class _BillingScreenState extends State<BillingScreen> {
                     child: const Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(Icons.visibility_outlined, size: 14, color: Color(0xFF1976D2)),
                       SizedBox(width: 5),
-                      Text('View Order', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1976D2))),
+                      Text('Reload Saved', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1976D2))),
                     ]),
                   ),
                 ),
@@ -946,22 +1088,9 @@ class _BillingScreenState extends State<BillingScreen> {
             itemBuilder: (ctx, i) {
               final t = allTables[i];
               return InkWell(
-                onTap: () async {
+                onTap: () {
                   Navigator.pop(ctx);
-                  // Transfer order to new table
-                  if (widget.table != null) {
-                    final db = await DatabaseHelper.database;
-                    await db.update('orders', {'table_id': t['id'], 'table_label': t['label'], 'updated_at': DateTime.now().toIso8601String()},
-                      where: "table_id = ? AND status = 'active'", whereArgs: [widget.table!.id]);
-                    await db.update('tables', {'status': 'runningKOT', 'item_count': widget.table!.itemCount, 'amount': widget.table!.amount, 'kot_time': widget.table!.kotTime},
-                      where: "id = ?", whereArgs: [t['id']]);
-                    await db.update('tables', {'status': 'blank', 'item_count': 0, 'amount': 0, 'kot_time': null},
-                      where: "id = ?", whereArgs: [widget.table!.id]);
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Order moved to table ${t['label']}'), backgroundColor: const Color(0xFF43A047), behavior: SnackBarBehavior.floating));
-                      Navigator.pop(context); // Go back to home
-                    }
-                  }
+                  _run(() => _moveToTable(t['id'] as String, t['label'] as String));
                 },
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
@@ -1156,19 +1285,16 @@ class _BillingScreenState extends State<BillingScreen> {
     final orderProvider = context.read<OrderProvider>();
     final printService = PrintService();
     final table = _effectiveTable;
-    int billNumber;
-    if (table != null) {
-      billNumber = await orderProvider.getBillNumberForTable(table.id);
-    } else {
-      billNumber = orderProvider.currentBillCounter;
-    }
+    final int billNumber = _orderId != null
+        ? await orderProvider.getBillNumber(_orderId!)
+        : (table != null ? await orderProvider.getBillNumberForTable(table.id) : orderProvider.currentBillCounter + 1);
     final printed = await printService.printBill(
       orderType: _currentOrderType.name,
       tableLabel: table?.label,
       customerName: _showCustomerForm ? _customer.name : null,
       customerMobile: _showCustomerForm ? _customer.mobile : null,
       billNumber: billNumber,
-      items: _orderItems.map((i) => {'name': i.name, 'quantity': i.quantity, 'price': i.price}).toList(),
+      items: _billLines(),
       subtotal: _total,
       discount: _discountAmount,
       gst: _gstAmount,
@@ -1240,55 +1366,58 @@ class _BillingScreenState extends State<BillingScreen> {
     ));
   }
 
-  Future<void> _mergeTables(String fromTableId, String fromLabel) async {
+  /// Moves this table's whole open order (incl. printed bill, KOTs and the
+  /// running timer) to an empty table.
+  Future<void> _moveToTable(String toId, String toLabel) async {
+    final from = widget.table;
+    if (from == null) return;
+    if (_isDirty || _orderId == null) await _persist();
     final db = await DatabaseHelper.database;
-    final currentTableId = widget.table!.id;
-
-    // Get items from the other table's order
-    final otherOrder = await db.query('orders', where: "table_id = ? AND status = 'active'", whereArgs: [fromTableId]);
-    if (otherOrder.isEmpty) { _msg('No active order on that table'); return; }
-
-    final otherOrderId = otherOrder.first['id'] as String;
-    final otherItems = await db.query('order_items', where: "order_id = ?", whereArgs: [otherOrderId]);
-
-    // Move items to current table's order
-    final currentOrder = await db.query('orders', where: "table_id = ? AND status = 'active'", whereArgs: [currentTableId]);
-    if (currentOrder.isEmpty) { _msg('No active order on current table'); return; }
-    final currentOrderId = currentOrder.first['id'] as String;
-
-    for (final item in otherItems) {
-      await db.insert('order_items', {
-        'order_id': currentOrderId,
-        'item_id': item['item_id'],
-        'item_name': item['item_name'],
-        'price': item['price'],
-        'quantity': item['quantity'],
-      });
-    }
-
-    // Update current order total
-    final allItems = await db.query('order_items', where: "order_id = ?", whereArgs: [currentOrderId]);
-    final newTotal = allItems.fold<double>(0, (s, i) => s + ((i['price'] as num) * (i['quantity'] as num)));
-    await db.update('orders', {'total': newTotal, 'updated_at': DateTime.now().toIso8601String()}, where: "id = ?", whereArgs: [currentOrderId]);
-
-    // Delete other order and clear that table
-    await db.delete('order_items', where: "order_id = ?", whereArgs: [otherOrderId]);
-    await db.delete('orders', where: "id = ?", whereArgs: [otherOrderId]);
-    await db.update('tables', {'status': 'blank', 'item_count': 0, 'amount': 0, 'kot_time': null}, where: "id = ?", whereArgs: [fromTableId]);
-
-    // Update current table amount
-    final totalItems = allItems.fold<double>(0, (s, i) => s + (i['quantity'] as num).toDouble()).round();
-    await db.update('tables', {'amount': newTotal, 'item_count': totalItems}, where: "id = ?", whereArgs: [currentTableId]);
-
-    // Reload items in billing
-    setState(() {
-      _orderItems.clear();
-      for (final item in allItems) {
-        _orderItems.add(OrderItem(id: item['item_id'] as String, name: item['item_name'] as String, price: (item['price'] as num).toDouble(), quantity: (item['quantity'] as num).toDouble()));
-      }
+    final tableProvider = context.read<TableProvider>();
+    final src = await db.query('tables', columns: ['kot_time'], where: 'id = ?', whereArgs: [from.id]);
+    final kotTime = src.isNotEmpty ? src.first['kot_time'] as String? : null;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      await txn.update('orders', {'table_id': toId, 'table_label': toLabel, 'updated_at': now},
+          where: "table_id = ? AND status IN ('active','printed')", whereArgs: [from.id]);
+      // Carry the timer over so it keeps counting from the first order.
+      await txn.update('tables', {'status': 'running', 'kot_time': kotTime ?? now}, where: 'id = ?', whereArgs: [toId]);
     });
+    await tableProvider.refreshTableFromOrders(toId);
+    await tableProvider.refreshTableFromOrders(from.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Order moved to table $toLabel'), backgroundColor: const Color(0xFF43A047), behavior: SnackBarBehavior.floating));
+    Navigator.pop(context);
+  }
 
-    _msg('Merged table $fromLabel into ${widget.table!.label}');
+  /// Merges another table's open order (items, KOTs) into this table's bill.
+  Future<void> _mergeTables(String fromTableId, String fromLabel) async {
+    await _run(() async {
+      final current = widget.table;
+      if (current == null) return;
+      final db = await DatabaseHelper.database;
+      final other = await db.query('orders', columns: ['id'],
+          where: "table_id = ? AND status IN ('active','printed')", whereArgs: [fromTableId]);
+      if (other.isEmpty) { _msg('No open order on table $fromLabel'); return; }
+      // Save this table first so nothing typed here is lost.
+      if (_isDirty || (_orderId == null && _orderItems.isNotEmpty)) await _persist();
+      if (!mounted) return;
+      final tableProvider = context.read<TableProvider>();
+      final orderProvider = context.read<OrderProvider>();
+      await db.update('orders', {'table_id': current.id, 'table_label': current.label, 'updated_at': DateTime.now().toIso8601String()},
+          where: "table_id = ? AND status IN ('active','printed')", whereArgs: [fromTableId]);
+      // Reload everything now on this table and save once to merge into one bill.
+      final cart = await orderProvider.loadTableCart(current.id);
+      await orderProvider.syncOrder(
+        type: OrderType.dineIn, items: cart.items, tableId: current.id, tableLabel: current.label,
+      );
+      await tableProvider.refreshTableFromOrders(fromTableId);
+      await tableProvider.refreshTableFromOrders(current.id);
+      if (!mounted) return;
+      setState(() => _ready = false);
+      await _loadExistingOrder();
+      _msg('Merged table $fromLabel into ${current.label}');
+    });
   }
 
   Widget _hIcon(IconData icon) {
@@ -1519,6 +1648,7 @@ class _BillingScreenState extends State<BillingScreen> {
                       ),
                     ),
                     _noteChip(item),
+                    if (_orderId != null) _changeChip(item),
                       ],
                     ),
                   ],
@@ -1530,7 +1660,7 @@ class _BillingScreenState extends State<BillingScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    if (!_isSettleMode) _qtyBtn(Icons.remove, () => _decrementQty(index)),
+                    _qtyBtn(Icons.remove, () => _decrementQty(index)),
                     const SizedBox(width: 4),
                     isEditing
                         ? SizedBox(
@@ -1576,7 +1706,7 @@ class _BillingScreenState extends State<BillingScreen> {
                             ),
                           ),
                     const SizedBox(width: 4),
-                    if (!_isSettleMode) _qtyBtn(Icons.add, () => _incrementQty(index)),
+                    _qtyBtn(Icons.add, () => _incrementQty(index)),
                   ],
                 ),
               ),
@@ -1589,27 +1719,23 @@ class _BillingScreenState extends State<BillingScreen> {
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF1A1D26)),
                 ),
               ),
-              // \u2500\u2500 Delete (hidden in settle mode) \u2500\u2500
-              if (!_isSettleMode) ...[
+              // \u2500\u2500 Delete (always available; saved items ask to confirm) \u2500\u2500
+              ...[
                 const SizedBox(width: 6),
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: InkWell(
-                    onTap: () => setState(() {
-                      _orderItems.removeAt(index);
-                      _checkedItems.remove(index);
-                    }),
+                    onTap: () => _removeItem(index),
                     borderRadius: BorderRadius.circular(6),
                     child: Container(
                       width: 24,
                       height: 24,
                       decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
-                      child: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFCDD1DC)),
+                      child: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFE57373)),
                     ),
                   ),
                 ),
-              ] else
-                const SizedBox(width: 30),
+              ],
             ],
           ),
         );
@@ -1907,8 +2033,14 @@ class _BillingScreenState extends State<BillingScreen> {
           // ── Buttons ──
           Row(
             children: [
+              if (_isDirty) ...[
+                Expanded(
+                  child: _btn('KOT & Print', const Color(0xFF5E35B1), _onKOTAndPrint, 12),
+                ),
+                const SizedBox(width: 8),
+              ],
               Expanded(
-                child: _btn('Save & Print', const Color(0xFF1976D2), _onSaveAndPrint, 12),
+                child: _btn(_isDirty ? 'Update & Reprint' : 'Reprint Bill', const Color(0xFF1976D2), _onSaveAndPrint, 12),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -1948,40 +2080,6 @@ class _BillingScreenState extends State<BillingScreen> {
         ),
       ),
     );
-  }
-
-  void _onSettleAndSave() async {
-    if (_orderItems.isEmpty) { _msg('No items on this order'); return; }
-    final tableProvider = context.read<TableProvider>();
-    final orderProvider = context.read<OrderProvider>();
-    final db = await DatabaseHelper.database;
-
-    if (widget.table != null) {
-      // Dine-in table settle
-      final table = widget.table!;
-      await db.update(
-        'orders',
-        {'status': 'completed', 'payment_method': _selectedPayment.name, 'updated_at': DateTime.now().toIso8601String()},
-        where: "table_id = ? AND (status = 'active' OR status = 'printed')",
-        whereArgs: [table.id],
-      );
-      await tableProvider.updateTableStatus(table.id, TableStatus.blank);
-    } else if (widget.orderId != null) {
-      // Non-table order (pickup / delivery) — settle by orderId
-      await db.update(
-        'orders',
-        {'status': 'completed', 'payment_method': _selectedPayment.name, 'updated_at': DateTime.now().toIso8601String()},
-        where: "id = ?",
-        whereArgs: [widget.orderId],
-      );
-    } else {
-      _msg('No order to settle');
-      return;
-    }
-
-    await orderProvider.loadOrders();
-    if (!mounted) return;
-    Navigator.pop(context);
   }
 
   Widget _buildPaymentBar() {
@@ -2285,6 +2383,27 @@ class _BillingScreenState extends State<BillingScreen> {
   }
 
   /// Computes total amount and item count for ALL active orders on this table.
+  /// Small tag showing unsaved changes on a line ("+2 new" / "-1").
+  Widget _changeChip(OrderItem item) {
+    final saved = _savedQtyOf(item);
+    // Total qty of this key in cart (a key can appear once; be safe anyway).
+    final cur = _orderItems.where((i) => _itemKey(i) == _itemKey(item)).fold<double>(0, (s, i) => s + i.quantity);
+    final diff = cur - saved;
+    if (diff.abs() < 0.0001) return const SizedBox.shrink();
+    final isAdd = diff > 0;
+    final color = isAdd ? const Color(0xFF2E7D32) : const Color(0xFFD32F2F);
+    final label = saved == 0 ? 'NEW' : '${isAdd ? '+' : '-'}${fmtQty(diff.abs())} unsaved';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color)),
+    );
+  }
+
   // ─── Per-item note chip + dialog ───
   Widget _noteChip(OrderItem item) {
     final hasNote = item.note.trim().isNotEmpty;
@@ -2386,412 +2505,269 @@ class _BillingScreenState extends State<BillingScreen> {
     );
   }
 
-  /// Returns (amount, itemCount).
-  Future<(double, int)> _computeTableTotals(String tableId) async {
-    final db = await DatabaseHelper.database;
-    final orders = await db.query('orders',
-      where: "table_id = ? AND (status = 'active' OR status = 'printed')",
-      whereArgs: [tableId]);
-    double total = 0;
-    double count = 0;
-    for (final o in orders) {
-      final items = await db.query('order_items', where: "order_id = ?", whereArgs: [o['id']]);
-      for (final i in items) {
-        total += (i['price'] as num).toDouble() * (i['quantity'] as num).toDouble();
-        count += (i['quantity'] as num).toDouble();
-      }
+  // ═══════════════════════════════════════════════════════════════════════
+  // ACTIONS — every button writes the FULL cart with OrderProvider.syncOrder
+  // (one transaction), then prints / refreshes. Works the same before KOT,
+  // after KOT and after the bill was printed.
+  // ═══════════════════════════════════════════════════════════════════════
+
+  CustomerDetails? get _customerForSave =>
+      (_customer.name.trim().isNotEmpty || _customer.mobile.trim().isNotEmpty) ? _customer : null;
+
+  /// Runs an action once: ignores taps while loading or while another action runs.
+  Future<void> _run(Future<void> Function() action) async {
+    if (!_ready) { _msg('Loading saved order, please wait…'); return; }
+    if (_busy) return;
+    setState(() { _busy = true; _editingQtyIndex = null; });
+    try {
+      await action();
+    } catch (e, st) {
+      debugPrint('Billing action failed: $e\n$st');
+      if (mounted) _msg('Something went wrong: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    return (total, count.round());
   }
 
-  /// Fetches ALL items (name/qty/price) for active+printed orders on a table,
-  /// aggregating duplicate name+price lines. Used so a printed bill shows the
-  /// FULL order (past + newly added), not just the newly punched items.
-  Future<List<Map<String, dynamic>>> _fetchFullOrderItems(String tableId) async {
-    final db = await DatabaseHelper.database;
-    final orders = await db.query('orders',
-      where: "table_id = ? AND (status = 'active' OR status = 'printed')",
-      whereArgs: [tableId]);
+  /// Saves the cart to the DB and resets the "saved" snapshot.
+  Future<SyncResult> _persist() async {
+    final table = _effectiveTable;
+    final res = await context.read<OrderProvider>().syncOrder(
+      type: _currentOrderType,
+      items: _orderItems,
+      orderId: _orderId,
+      tableId: table?.id,
+      tableLabel: table?.label,
+      customer: _customerForSave,
+      orderNote: _orderNote,
+      captainName: widget.captainName,
+      paymentMethod: _selectedPayment,
+    );
+    _orderId = res.orderId.isEmpty ? null : res.orderId;
+    if (res.billNumber > 0) _billNumber = res.billNumber;
+    _resumedQuantities.clear();
+    for (final it in _orderItems) {
+      _resumedQuantities[_itemKey(it)] = (_resumedQuantities[_itemKey(it)] ?? 0.0) + it.quantity;
+    }
+    if (res.added.isNotEmpty || res.removed.isNotEmpty) _billPrinted = false;
+    return res;
+  }
+
+  Future<void> _refreshTable({TableStatus? forceStatus, double? amount}) async {
+    final table = _effectiveTable ?? widget.table;
+    if (table == null) return;
+    await context.read<TableProvider>().refreshTableFromOrders(table.id, forceStatus: forceStatus, amountOverride: amount);
+  }
+
+  /// Bill lines: cart merged by name + price (parcel/note variations together).
+  List<Map<String, dynamic>> _billLines() {
     final map = <String, Map<String, dynamic>>{};
     final order = <String>[];
-    for (final o in orders) {
-      final items = await db.query('order_items', where: "order_id = ?", whereArgs: [o['id']]);
-      for (final i in items) {
-        final name = i['item_name'] as String;
-        final price = (i['price'] as num).toDouble();
-        final qty = (i['quantity'] as num).toInt();
-        final key = '$name|$price';
-        if (map.containsKey(key)) {
-          map[key]!['quantity'] = (map[key]!['quantity'] as int) + qty;
-        } else {
-          map[key] = {'name': name, 'quantity': qty, 'price': price};
-          order.add(key);
-        }
+    for (final i in _orderItems) {
+      if (i.quantity <= 0) continue;
+      final k = '${i.name}|${i.price.toStringAsFixed(2)}';
+      if (map.containsKey(k)) {
+        map[k]!['quantity'] = (map[k]!['quantity'] as double) + i.quantity;
+      } else {
+        map[k] = {'name': i.name, 'quantity': i.quantity, 'price': i.price};
+        order.add(k);
       }
     }
     return order.map((k) => map[k]!).toList();
   }
 
-  void _onSave() async {
-    if (_orderItems.isEmpty) { _msg('Add items first'); return; }
-    if (!_validateTableForDineIn()) return;
-    final orderProvider = context.read<OrderProvider>();
-    final tableProvider = context.read<TableProvider>();
-    final table = _effectiveTable;
-    final newItems = _deltaItems();
-    await orderProvider.saveOrUpdateOrder(
-      type: _currentOrderType,
-      items: newItems,
-      tableId: table?.id,
-      tableLabel: table?.label,
-      customer: _showCustomerForm ? _customer : null,
-      paymentMethod: _selectedPayment,
-      orderNote: _orderNote.isNotEmpty ? _orderNote : null,
-    );
-    if (table != null) {
-      final db = await DatabaseHelper.database;
-      final updated = await db.update('orders', {'status': 'printed', 'updated_at': DateTime.now().toIso8601String()},
-        where: "table_id = ? AND status = 'active'", whereArgs: [table.id]);
-      if (updated > 0) {
-        final (combinedAmount, combinedCount) = await _computeTableTotals(table.id);
-        await tableProvider.updateTableStatus(
-          table.id,
-          TableStatus.printed,
-          itemCount: combinedCount,
-          amount: combinedAmount,
-          kotTime: DateTime.now().toIso8601String(),
-        );
-      }
-    }
-    if (!mounted) return;
-    Navigator.pop(context);
+  /// Returns false if the user cancelled removing every item.
+  Future<bool> _confirmEmptyCart() async {
+    if (_orderItems.isNotEmpty) return true;
+    if (_orderId == null) { _msg('Add items first'); return false; }
+    return _confirm('Cancel this order?', 'All items were removed. The order will be cancelled and the table cleared.', 'Cancel Order');
   }
 
-  void _onSaveAndPrint() async {
-    if (_orderItems.isEmpty) { _msg('Add items first'); return; }
+  // ── KOT / KOT & Print ────────────────────────────────────────────────────
+  void _onKOT() => _run(() => _kot(print: false));
+  void _onKOTAndPrint() => _run(() => _kot(print: true));
+
+  Future<void> _kot({required bool print}) async {
     if (!_validateTableForDineIn()) return;
-    final orderProvider = context.read<OrderProvider>();
-    final tableProvider = context.read<TableProvider>();
-    final table = _effectiveTable;
-    final newItems = _deltaItems();
-    final orderId = await orderProvider.saveOrUpdateOrder(
-      type: _currentOrderType,
-      items: newItems,
-      tableId: table?.id,
-      tableLabel: table?.label,
-      customer: _showCustomerForm ? _customer : null,
-      paymentMethod: _selectedPayment,
-      orderNote: _orderNote.isNotEmpty ? _orderNote : null,
-    );
-
-    // Build the bill from the FULL order (past + new) for tables, or the
-    // current cart for non-table orders.
-    List<Map<String, dynamic>> billItems;
-    double billSubtotal;
-    if (table != null) {
-      billItems = await _fetchFullOrderItems(table.id);
-      billSubtotal = billItems.fold<double>(0, (s, i) => s + (i['price'] as num).toDouble() * (i['quantity'] as num).toInt());
-      // Fallback to the resumed cart if the table has no current active/printed order
-      if (billItems.isEmpty) {
-        billItems = _orderItems.map((i) => {'name': i.name, 'quantity': i.quantity, 'price': i.price}).toList();
-        billSubtotal = _total;
-      }
-    } else {
-      billItems = _orderItems.map((i) => {'name': i.name, 'quantity': i.quantity, 'price': i.price}).toList();
-      billSubtotal = _total;
-    }
-    // Recompute charges on the bill subtotal so discount/GST apply to the full amount.
-    final billDiscount = _discountIsPercent ? billSubtotal * _discountPercent / 100 : _discountFlat;
-    final billAfterDiscount = billSubtotal - billDiscount;
-    final billGst = billAfterDiscount * _gstPercent / 100;
-    final billGrand = billAfterDiscount + billGst + _deliveryCharge;
-
-    if (table != null) {
-      final db = await DatabaseHelper.database;
-      final updated = await db.update('orders', {'status': 'printed', 'updated_at': DateTime.now().toIso8601String()},
-        where: "table_id = ? AND status = 'active'", whereArgs: [table.id]);
-      if (updated > 0) {
-        await tableProvider.updateTableStatus(
-          table.id,
-          TableStatus.printed,
-          itemCount: billItems.fold<double>(0, (s, i) => s + (i['quantity'] as int)).round(),
-          amount: billGrand,
-          kotTime: DateTime.now().toIso8601String(),
-        );
-      }
-    }
-
-    final printService = PrintService();
-    final effectiveOrderId = orderId.isNotEmpty ? orderId : (widget.orderId ?? '');
-    final billNumber = await orderProvider.getBillNumber(effectiveOrderId);
-    final printed = await printService.printBill(
-      orderType: _currentOrderType.name,
-      tableLabel: table?.label,
-      customerName: _showCustomerForm ? _customer.name : null,
-      customerMobile: _showCustomerForm ? _customer.mobile : null,
-      billNumber: billNumber,
-      items: billItems,
-      subtotal: billSubtotal,
-      discount: billDiscount,
-      gst: billGst,
-      deliveryCharge: _deliveryCharge,
-      grandTotal: billGrand,
-    );
-
+    if (!_isDirty) { _msg(_orderItems.isEmpty ? 'Add items first' : 'No changes to send'); return; }
+    if (!await _confirmEmptyCart()) return;
+    final hadKots = await _orderHasKots();
+    final res = await _persist();
     if (!mounted) return;
-    if (!printed) _msg('Bill saved (printer not configured)');
-    Navigator.pop(context);
-  }
-
-  void _onSaveEBill() async {
-    if (_orderItems.isEmpty) { _msg('Add items first'); return; }
-    if (!_validateTableForDineIn()) return;
     final orderProvider = context.read<OrderProvider>();
-    final tableProvider = context.read<TableProvider>();
-    final table = _effectiveTable;
-    final newItems = _deltaItems();
-    await orderProvider.saveOrUpdateOrder(
-      type: _currentOrderType,
-      items: newItems,
-      tableId: table?.id,
-      tableLabel: table?.label,
-      customer: _showCustomerForm ? _customer : null,
-      paymentMethod: _selectedPayment,
-      orderNote: _orderNote.isNotEmpty ? _orderNote : null,
-    );
-    if (table != null) {
-      final db = await DatabaseHelper.database;
-      final updated = await db.update('orders', {'status': 'printed', 'updated_at': DateTime.now().toIso8601String()},
-        where: "table_id = ? AND status = 'active'", whereArgs: [table.id]);
-      if (updated > 0) {
-        final (combinedAmount, combinedCount) = await _computeTableTotals(table.id);
-        await tableProvider.updateTableStatus(
-          table.id,
-          TableStatus.printed,
-          itemCount: combinedCount,
-          amount: combinedAmount,
-          kotTime: DateTime.now().toIso8601String(),
-        );
-      }
-    }
-    if (!mounted) return;
-    Navigator.pop(context);
-  }
-
-  void _onKOT() async {
-    if (_orderItems.isEmpty) { _msg('Add items first'); return; }
-    if (!_validateTableForDineIn()) return;
-    final newItems = _deltaItems();
-    // If delta is empty, check if items were removed — if so, update the order in DB
-    // to reflect deletions without generating a new KOT
-    if (newItems.isEmpty) {
-      // Check if any items were removed vs resumed snapshot
-      final hasRemovals = _resumedQuantities.isNotEmpty &&
-          _resumedQuantities.keys.any((k) {
-            final current = _orderItems
-                .where((i) => _itemKey(i) == k)
-                .fold<double>(0, (s, i) => s + i.quantity);
-            return current < (_resumedQuantities[k] ?? 0);
-          });
-      if (hasRemovals) {
-        // Save the updated item list directly to DB (replaces all items on this order)
-        await _saveUpdatedOrderItems();
-        if (!mounted) return;
-        Navigator.pop(context);
-        return;
-      }
-      _msg('No new items to send');
-      return;
-    }
-    final orderProvider = context.read<OrderProvider>();
-    final tableProvider = context.read<TableProvider>();
-    final table = _effectiveTable;
-    await orderProvider.saveOrUpdateOrder(
-      type: _currentOrderType,
-      items: newItems,
-      tableId: table?.id,
-      tableLabel: table?.label,
-      customer: _showCustomerForm ? _customer : null,
-      paymentMethod: _selectedPayment,
-      orderNote: _orderNote.isNotEmpty ? _orderNote : null,
-    );
-    if (table != null) {
-      final (combinedAmount, combinedCount) = await _computeTableTotals(table.id);
-      // Keep the existing table status (KOT just updates the order). Only a
-      // fresh/blank table becomes 'running'.
-      final keepStatus = table.status == TableStatus.blank ? TableStatus.running : table.status;
-      await tableProvider.updateTableStatus(
-        table.id,
-        keepStatus,
-        itemCount: combinedCount,
-        amount: combinedAmount,
-        kotTime: table.kotTime ?? DateTime.now().toIso8601String(),
-      );
-    }
-    if (!mounted) return;
-    Navigator.pop(context);
-  }
-
-  void _onKOTAndPrint() async {
-    if (_orderItems.isEmpty) { _msg('Add items first'); return; }
-    if (!_validateTableForDineIn()) return;
-    final newItems = _deltaItems();
-    if (newItems.isEmpty) {
-      final hasRemovals = _resumedQuantities.isNotEmpty &&
-          _resumedQuantities.keys.any((k) {
-            final current = _orderItems
-                .where((i) => _itemKey(i) == k)
-                .fold<double>(0, (s, i) => s + i.quantity);
-            return current < (_resumedQuantities[k] ?? 0);
-          });
-      if (hasRemovals) {
-        await _saveUpdatedOrderItems();
-        if (!mounted) return;
-        Navigator.pop(context);
-        return;
-      }
-      _msg('No new items to send');
-      return;
-    }
-    final orderProvider = context.read<OrderProvider>();
-    final tableProvider = context.read<TableProvider>();
     final table = _effectiveTable;
 
-    final savedOrderId = await orderProvider.saveOrUpdateOrder(
-      type: _currentOrderType,
-      items: newItems,
-      tableId: table?.id,
-      tableLabel: table?.label,
-      customer: _showCustomerForm ? _customer : null,
-      paymentMethod: _selectedPayment,
-      orderNote: _orderNote.isNotEmpty ? _orderNote : null,
-    );
-    // For existing pickup/delivery orders opened from recent, savedOrderId may be
-    // the existing orderId or '' if items list was empty. Fall back to widget.orderId.
-    final orderId = savedOrderId.isNotEmpty ? savedOrderId : (widget.orderId ?? '');
-    if (orderId.isEmpty) { _msg('No order to generate KOT for'); return; }
-    final kotNumber = await orderProvider.generateKOT(orderId: orderId, items: newItems);
-
-    if (table != null) {
-      final (combinedAmount, combinedCount) = await _computeTableTotals(table.id);
-      await tableProvider.updateTableStatus(
-        table.id,
-        TableStatus.runningKOT,
-        itemCount: combinedCount,
-        amount: combinedAmount,
-        kotTime: DateTime.now().toIso8601String(),
-      );
-    }
-
-    // Detect repeat KOT only for dine-in tables
-    bool isRepeat = false;
-    if (table != null) {
-      final db = await DatabaseHelper.database;
-      final existing = await db.query('kots',
-        where: "order_id IN (SELECT id FROM orders WHERE table_id = ? AND status = 'active') AND kot_number != ?",
-        whereArgs: [table.id, kotNumber],
-      );
-      isRepeat = existing.isNotEmpty;
-    }
-
-    // For non-dine-in: all items are treated as the order type (pickup/delivery), no parcel split
-    final printService = PrintService();
-    bool printed = true;
-
-    if (_currentOrderType != OrderType.dineIn) {
-      // Single KOT for pickup / delivery — no table label, correct order type
-      final ok = await printService.printKOT(
-        kotNumber: kotNumber,
-        orderType: _currentOrderType.name,
-        tableLabel: null,
-        items: newItems.map((i) => {'name': i.name, 'quantity': i.quantity, 'note': i.note}).toList(),
-        orderNote: _orderNote.isNotEmpty ? _orderNote : null,
-      );
-      printed = ok;
-    } else {
-      final dineInItems = newItems.where((i) => !i.isParcel).toList();
-      final parcelItems = newItems.where((i) => i.isParcel).toList();
-
-      if (dineInItems.isNotEmpty) {
+    if (res.orderId.isNotEmpty && print) {
+      final printService = PrintService();
+      bool printed = true;
+      if (res.added.isNotEmpty) {
+        final kotNumber = await orderProvider.generateKOT(orderId: res.orderId, items: res.added);
+        final groups = _currentOrderType == OrderType.dineIn
+            ? [res.added.where((i) => !i.isParcel).toList(), res.added.where((i) => i.isParcel).toList()]
+            : [res.added];
+        for (var g = 0; g < groups.length; g++) {
+          if (groups[g].isEmpty) continue;
+          final ok = await printService.printKOT(
+            kotNumber: kotNumber,
+            orderType: _currentOrderType.name,
+            tableLabel: table?.label,
+            captainName: widget.captainName,
+            items: groups[g].map((i) => {'name': i.name, 'quantity': i.quantity, 'note': i.note}).toList(),
+            isParcelKOT: _currentOrderType == OrderType.dineIn && g == 1,
+            isRepeatKOT: hadKots,
+            orderNote: _orderNote.isNotEmpty ? _orderNote : null,
+          );
+          if (!ok) printed = false;
+        }
+        if (printed) await orderProvider.markKotPrinted(res.orderId, kotNumber);
+      }
+      // Tell the kitchen about removed items that it already received.
+      if (res.removed.isNotEmpty && hadKots) {
+        final cancelItems = res.removed
+            .map((i) => OrderItem(id: i.id, name: 'CANCEL ${i.name}', price: i.price, quantity: i.quantity, isParcel: i.isParcel, note: i.note))
+            .toList();
+        final cancelNo = await orderProvider.generateKOT(orderId: res.orderId, items: cancelItems, status: 'cancelled');
         final ok = await printService.printKOT(
-          kotNumber: kotNumber,
+          kotNumber: cancelNo,
           orderType: _currentOrderType.name,
           tableLabel: table?.label,
-          items: dineInItems.map((i) => {'name': i.name, 'quantity': i.quantity, 'note': i.note}).toList(),
-          isRepeatKOT: isRepeat,
-          orderNote: _orderNote.isNotEmpty ? _orderNote : null,
+          captainName: widget.captainName,
+          items: cancelItems.map((i) => {'name': i.name, 'quantity': i.quantity, 'note': 'REMOVE FROM ORDER'}).toList(),
+          orderNote: 'CANCELLED ITEMS',
         );
         if (!ok) printed = false;
       }
-
-      if (parcelItems.isNotEmpty) {
-        final ok = await printService.printKOT(
-          kotNumber: kotNumber,
-          orderType: _currentOrderType.name,
-          tableLabel: table?.label,
-          items: parcelItems.map((i) => {'name': i.name, 'quantity': i.quantity, 'note': i.note}).toList(),
-          isParcelKOT: true,
-          orderNote: _orderNote.isNotEmpty ? _orderNote : null,
-        );
-        if (!ok) printed = false;
-      }
+      if (!printed) _msg('Saved. KOT printer not reachable / not configured');
     }
 
+    await _refreshTable();
     if (!mounted) return;
-    if (!printed) _msg('KOT #$kotNumber saved (printer not configured)');
     Navigator.pop(context);
   }
 
-  /// Called when items are removed from an existing order (delta is empty but items changed).
-  /// Replaces all order_items in DB for the current table's active order with the current cart.
-  Future<void> _saveUpdatedOrderItems() async {
-    final table = _effectiveTable;
-    if (table == null) return;
+  Future<bool> _orderHasKots() async {
+    if (_orderId == null) return false;
     final db = await DatabaseHelper.database;
-    final orderRows = await db.query('orders',
-      where: "table_id = ? AND status IN ('active','printed')",
-      whereArgs: [table.id]);
-    if (orderRows.isEmpty) return;
-    final orderId = orderRows.first['id'] as String;
-    // Delete secondary order records (merged from multiple KOTs)
-    for (int i = 1; i < orderRows.length; i++) {
-      final secId = orderRows[i]['id'] as String;
-      await db.delete('order_items', where: "order_id = ?", whereArgs: [secId]);
-      await db.delete('orders', where: "id = ?", whereArgs: [secId]);
+    final r = await db.query('kots', columns: ['id'], where: "order_id = ? AND (status IS NULL OR status != 'cancelled')", whereArgs: [_orderId], limit: 1);
+    return r.isNotEmpty;
+  }
+
+  // ── Save / Save & Print / Save & EBill ──────────────────────────────────
+  void _onSave() => _run(() => _saveBill(print: false));
+  void _onSaveAndPrint() => _run(() => _saveBill(print: true));
+  void _onSaveEBill() => _run(() => _saveBill(print: false));
+
+  Future<void> _saveBill({required bool print}) async {
+    if (!_validateTableForDineIn()) return;
+    if (_orderItems.isEmpty) {
+      if (_orderId != null && await _confirmEmptyCart()) {
+        await _persist();
+        await _refreshTable();
+        if (mounted) Navigator.pop(context);
+      } else if (_orderId == null) {
+        _msg('Add items first');
+      }
+      return;
     }
-    // Replace items on primary order
-    await db.delete('order_items', where: "order_id = ?", whereArgs: [orderId]);
-    for (final item in _orderItems) {
-      await db.insert('order_items', {
-        'order_id': orderId,
-        'item_id': item.id,
-        'item_name': item.name,
-        'price': item.price,
-        'quantity': item.quantity,
-        'is_parcel': item.isParcel ? 1 : 0,
-        'note': item.note,
-      });
-    }
-    final newTotal = _orderItems.fold<double>(0, (s, i) => s + i.total);
-    await db.update('orders', {'total': newTotal, 'updated_at': DateTime.now().toIso8601String()}, where: "id = ?", whereArgs: [orderId]);
-    // Update table amount
-    final tableProvider = context.read<TableProvider>();
+    final res = await _persist();
+    if (!mounted || res.orderId.isEmpty) return;
     final orderProvider = context.read<OrderProvider>();
-    final (combinedAmount, combinedCount) = await _computeTableTotals(table.id);
-    await tableProvider.updateTableStatus(table.id, table.status, itemCount: combinedCount, amount: combinedAmount, kotTime: table.kotTime);
-    await orderProvider.loadOrders();
-    _msg('Order updated');
+
+    final subtotal = _total;
+    final discount = _discountAmount.clamp(0, subtotal).toDouble();
+    final gst = _gstAmount;
+    final grand = money(_grandTotal);
+
+    bool printed = true;
+    if (print) {
+      printed = await PrintService().printBill(
+        orderType: _currentOrderType.name,
+        tableLabel: _effectiveTable?.label,
+        customerName: _customerForSave?.name,
+        customerMobile: _customerForSave?.mobile,
+        billNumber: res.billNumber,
+        items: _billLines(),
+        subtotal: subtotal,
+        discount: discount,
+        gst: gst,
+        deliveryCharge: _deliveryCharge,
+        grandTotal: grand,
+      );
+    }
+    await orderProvider.markBillPrinted(res.orderId,
+        discount: discount, tax: gst, deliveryCharge: _deliveryCharge, grandTotal: grand);
+    _billPrinted = true;
+
+    if (_isPaid) {
+      // "Paid" ticked: settle right away with the selected payment method.
+      await _completeCurrent(_selectedPayment.name, grand);
+      await _refreshTable();
+    } else {
+      await _refreshTable(forceStatus: TableStatus.printed, amount: grand);
+    }
+    if (!mounted) return;
+    if (print && !printed) _msg('Bill saved (bill printer not reachable / not configured)');
+    Navigator.pop(context);
+  }
+
+  Future<void> _completeCurrent(String method, double paid) async {
+    final orderProvider = context.read<OrderProvider>();
+    final table = _effectiveTable;
+    if (table != null) {
+      await orderProvider.settleTable(table.id, method, paidAmount: paid);
+    } else if (_orderId != null) {
+      await orderProvider.completeOrderWith(_orderId!, method, paidAmount: paid);
+    }
+  }
+
+  // ── Settle ───────────────────────────────────────────────────────────────
+  void _onSettleAndSave() => _run(_settle);
+
+  Future<void> _settle() async {
+    if (_orderItems.isEmpty) {
+      if (_orderId != null && await _confirmEmptyCart()) {
+        await _persist();
+        await _refreshTable();
+        if (mounted) Navigator.pop(context);
+      }
+      return;
+    }
+    if (_isDirty) {
+      final ok = await _confirm(
+        'Items changed after printing',
+        'The bill was printed before these changes. Settle with the NEW total ₹${_grandTotal.toStringAsFixed(0)}?\n(Tip: use "Save & Print" to give the customer an updated bill.)',
+        'Settle',
+      );
+      if (!ok) return;
+    }
+    final res = await _persist();
+    if (res.orderId.isEmpty) { _msg('No order to settle'); return; }
+    if (!mounted) return;
+    final orderProvider = context.read<OrderProvider>();
+    final grand = money(_grandTotal);
+    // Store the final breakdown without changing print count.
+    await orderProvider.saveBillTotals(res.orderId,
+        discount: _discountAmount.clamp(0, _total).toDouble(), tax: _gstAmount, deliveryCharge: _deliveryCharge, grandTotal: grand);
+    final paidTyped = double.tryParse(_paidController.text.trim());
+    await _completeCurrent(_selectedPayment.name, (paidTyped != null && paidTyped > 0) ? paidTyped : grand);
+    await _refreshTable();
+    if (!mounted) return;
+    Navigator.pop(context);
   }
 
   void _onHold() async {
     if (_orderItems.isEmpty) { _msg('Add items first'); return; }
+    if (_orderId != null) {
+      _msg('This order is already saved. Use KOT or Save instead of Hold.');
+      return;
+    }
     final orderProvider = context.read<OrderProvider>();
     await orderProvider.holdOrder(
       type: _currentOrderType,
       items: _orderItems,
       tableId: widget.table?.id,
       tableLabel: widget.table?.label,
-      customer: _showCustomerForm ? _customer : null,
+      customer: _customerForSave,
     );
     if (!mounted) return;
     _msg('Order on hold');
