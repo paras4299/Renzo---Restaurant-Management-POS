@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'print_service.dart';
 
 /// Renders a structured receipt to an ESC/POS raster image so the printout
 /// uses a clean, normal (proportional) font instead of the printer's built-in
@@ -89,7 +90,7 @@ class RLine {
         doubleSep = false,
         solid = true;
 
-  const RLine.gap({this.botPad = 8})
+  const RLine.gap({this.botPad = 24})
       : text = null,
         cells = null,
         fontSize = 1,
@@ -199,15 +200,23 @@ class ReceiptRenderer {
 
   static TextPainter _makePainter(
       String text, double fontSize, bool bold, TextAlign align, double maxWidth) {
+    // Pull the user-selected font from PrintService. This is cached,
+    // so the per-cell cost is just a getter. Fallback to the legacy
+    // hard-coded Cascadia Mono if the service hasn't been initialised
+    // yet (e.g. from a test or from a place that calls into the
+    // renderer directly without going through PrintService).
+    final spec = PrintService().printFontSpec;
     final tp = TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
           color: Colors.black,
           fontSize: fontSize,
+          fontFamily: spec.family,
+          fontFamilyFallback: spec.fallbacks,
           fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-          fontFamily: 'ReceiptRoboto',
-          height: 1.15,
+          height: 1.05,
+          letterSpacing: 0,
         ),
       ),
       textAlign: align,

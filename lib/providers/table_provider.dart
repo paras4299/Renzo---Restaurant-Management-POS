@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/database_helper.dart';
 import '../models/table_model.dart';
-import '../utils/db_num.dart';
 
 class TableProvider extends ChangeNotifier {
   List<TableSection> _sections = [];
@@ -18,73 +17,58 @@ class TableProvider extends ChangeNotifier {
       return;
     }
 
-    final sections = <TableSection>[];
+    _sections = [];
     for (final sec in sectionRows) {
-      final tableRows = [...await db.query('tables', where: "section_id = ?", whereArgs: [sec['id']])];
-      // Saved order first (sort_order, if a build set it), then natural label order: T2 before T10.
-      tableRows.sort((a, b) {
-        final c = asInt(a['sort_order']).compareTo(asInt(b['sort_order']));
-        return c != 0 ? c : _naturalCompare(asStr(a['label']), asStr(b['label']));
-      });
-      final tables = <TableItem>[];
-      for (final t in tableRows) {
-        final statusName = asStr(t['status'], 'blank');
-        tables.add(TableItem(
-          id: asStr(t['id']),
-          label: asStr(t['label']),
-          section: asStr(sec['name']),
-          status: TableStatus.values.firstWhere((e) => e.name == statusName, orElse: () => TableStatus.blank),
-          itemCount: asInt(t['item_count']),
-          amount: asDouble(t['amount']),
-          minutesElapsed: asInt(t['minutes_elapsed']),
+      // BUGFIX (user feedback): without an `orderBy`, SQLite returns
+      // tables in arbitrary rowid order. The new F3 that the server
+      // creates when a captain takes an order on a printed F3 has a
+      // higher rowid than the original F3, so it would land at the
+      // END of the section row instead of immediately AFTER the old
+      // F3 (the v23 backfill assigns it sort_order = origSort + 0.5).
+      // Sorting by (sort_order, rowid) makes the new F3 land at
+      // position 3.5, between the old F3 (3.0) and F4 (4.0), which
+      // is the layout the user wants.
+      final tableRows = await db.query('tables',
+        where: "section_id = ?",
+        whereArgs: [sec['id']],
+        orderBy: 'sort_order, rowid');
+      _sections.add(TableSection(
+        name: sec['name'] as String,
+        tables: tableRows.map((t) => TableItem(
+          id: t['id'] as String,
+          label: t['label'] as String,
+          section: sec['name'] as String,
+          status: TableStatus.values.firstWhere((e) => e.name == (t['status'] ?? 'blank')),
+          itemCount: ((t['item_count'] as num?) ?? 0).toDouble(),
+          amount: ((t['amount'] as num?) ?? 0).toDouble(),
+          minutesElapsed: (t['minutes_elapsed'] as int?) ?? 0,
           kotTime: t['kot_time'] as String?,
-        ));
-      }
-      sections.add(TableSection(name: asStr(sec['name']), tables: tables));
+        )).toList(),
+      ));
     }
-    _sections = sections;
     notifyListeners();
   }
 
-  static int _naturalCompare(String a, String b) {
-    final re = RegExp(r'(\d+)|(\D+)');
-    final pa = re.allMatches(a.toLowerCase()).map((m) => m.group(0)!).toList();
-    final pb = re.allMatches(b.toLowerCase()).map((m) => m.group(0)!).toList();
-    for (var i = 0; i < pa.length && i < pb.length; i++) {
-      final na = int.tryParse(pa[i]);
-      final nb = int.tryParse(pb[i]);
-      final c = (na != null && nb != null) ? na.compareTo(nb) : pa[i].compareTo(pb[i]);
-      if (c != 0) return c;
-    }
-    return pa.length.compareTo(pb.length);
-  }
-
-  /// Updates a table's status/amount.
+  /// Update a table's status and running totals.
   ///
-  /// The running timer (kot_time) is the moment the table was FIRST occupied.
-  /// It is kept as-is while the table stays occupied — adding items, KOTs,
-  /// printing or editing the bill never restart it from 0. It is cleared only
-  /// when the table becomes blank (settled / cleared).
-  Future<void> updateTableStatus(String tableId, TableStatus status, {int itemCount = 0, double amount = 0, int minutes = 0, String? kotTime}) async {
+  /// NOTE: this method intentionally does NOT touch `kot_time` — that
+  /// column tracks "how long the customer has been seated" and is
+  /// managed separately by [setKotTime] / [clearKotTime]. The previous
+  /// behaviour of resetting kot_time on every update was a bug: every
+  /// add-items call restarted the timer to 0m, so a 30-minute order
+  /// would show 0m the moment the captain added 2 more items.
+  Future<void> updateTableStatus(String tableId, TableStatus status, {double itemCount = 0, double amount = 0, int minutes = 0}) async {
     final db = await DatabaseHelper.database;
-    String? effectiveKotTime;
-    if (status != TableStatus.blank) {
-      final cur = await db.query('tables', columns: ['status', 'kot_time'], where: "id = ?", whereArgs: [tableId]);
-      final wasOccupied = cur.isNotEmpty && asStr(cur.first['status'], 'blank') != 'blank';
-      final existing = cur.isNotEmpty ? cur.first['kot_time'] as String? : null;
-      if (wasOccupied && existing != null && DateTime.tryParse(existing) != null) {
-        effectiveKotTime = existing; // keep counting from first order
-      } else {
-        effectiveKotTime = kotTime ?? DateTime.now().toIso8601String();
-      }
-    }
-    await db.update('tables', {
+    final updateData = <String, dynamic>{
       'status': status.name,
       'item_count': itemCount,
       'amount': amount,
       'minutes_elapsed': minutes,
-      'kot_time': effectiveKotTime,
-    }, where: "id = ?", whereArgs: [tableId]);
+    };
+    if (status == TableStatus.blank) {
+      updateData['kot_time'] = null;
+    }
+    await db.update('tables', updateData, where: "id = ?", whereArgs: [tableId]);
 
     // Update in-memory
     for (final sec in _sections) {
@@ -94,46 +78,44 @@ class TableProvider extends ChangeNotifier {
           table.itemCount = itemCount;
           table.amount = amount;
           table.minutesElapsed = minutes;
-          table.kotTime = effectiveKotTime;
+          if (status == TableStatus.blank) {
+            table.kotTime = null;
+          }
+          // kot_time is preserved for non-blank statuses (intentionally not touched here)
         }
       }
     }
     notifyListeners();
   }
 
-  /// Recomputes a table's status, item count and amount from its open orders.
-  /// Use this after any change to a table's order so the table card can never
-  /// show stale totals. Pass [forceStatus] to override (e.g. printed).
-  Future<void> refreshTableFromOrders(String tableId, {TableStatus? forceStatus, double? amountOverride}) async {
+  /// Set the table's kot_time to a specific ISO timestamp. Use this when
+  /// starting a brand-new order (so the timer starts from "now") or when
+  /// the bill is printed (so the timer counts from bill-print to settled).
+  Future<void> setKotTime(String tableId, String isoTimestamp) async {
     final db = await DatabaseHelper.database;
-    final open = await db.query('orders',
-        columns: ['id', 'status'], where: "table_id = ? AND status IN ('active','printed')", whereArgs: [tableId]);
-    if (open.isEmpty) {
-      await updateTableStatus(tableId, TableStatus.blank);
-      return;
-    }
-    double amount = 0;
-    double count = 0;
-    bool hasKot = false;
-    for (final o in open) {
-      final items = await db.query('order_items', columns: ['price', 'quantity'], where: 'order_id = ?', whereArgs: [o['id']]);
-      for (final i in items) {
-        amount += asDouble(i['price']) * asDouble(i['quantity']);
-        count += asDouble(i['quantity']);
-      }
-      if (!hasKot) {
-        final k = await db.query('kots', columns: ['id'], where: 'order_id = ?', whereArgs: [o['id']], limit: 1);
-        hasKot = k.isNotEmpty;
+    await db.update('tables', {'kot_time': isoTimestamp}, where: "id = ?", whereArgs: [tableId]);
+    for (final sec in _sections) {
+      for (final table in sec.tables) {
+        if (table.id == tableId) {
+          table.kotTime = isoTimestamp;
+        }
       }
     }
-    if (count <= 0) {
-      await updateTableStatus(tableId, TableStatus.blank);
-      return;
+    notifyListeners();
+  }
+
+  /// Clear the table's kot_time (set to NULL). Use this on settle/clear.
+  Future<void> clearKotTime(String tableId) async {
+    final db = await DatabaseHelper.database;
+    await db.update('tables', {'kot_time': null}, where: "id = ?", whereArgs: [tableId]);
+    for (final sec in _sections) {
+      for (final table in sec.tables) {
+        if (table.id == tableId) {
+          table.kotTime = null;
+        }
+      }
     }
-    final allPrinted = open.every((o) => asStr(o['status']) == 'printed');
-    final status = forceStatus ??
-        (allPrinted ? TableStatus.printed : (hasKot ? TableStatus.runningKOT : TableStatus.running));
-    await updateTableStatus(tableId, status, itemCount: count.round(), amount: money(amountOverride ?? amount));
+    notifyListeners();
   }
 
   Future<void> clearTable(String tableId) async {
@@ -142,53 +124,90 @@ class TableProvider extends ChangeNotifier {
 
   Future<void> addTable(String sectionName, String label) async {
     final db = await DatabaseHelper.database;
-    var sectionRows = await db.query('table_sections', where: "name = ?", whereArgs: [sectionName]);
-    String sectionId;
-    if (sectionRows.isEmpty) {
-      // Create new section
-      sectionId = 'sec_${sectionName.toLowerCase().replaceAll(' ', '_')}';
-      final maxSort = await db.rawQuery('SELECT MAX(sort_order) as m FROM table_sections');
-      final nextSort = asInt(maxSort.first['m']) + 1;
-      await db.insert('table_sections', {'id': sectionId, 'name': sectionName, 'sort_order': nextSort});
-    } else {
-      sectionId = sectionRows.first['id'] as String;
-    }
-    final id = '${sectionId}_${label.toLowerCase().replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}';
-    await db.insert('tables', {'id': id, 'label': label, 'section_id': sectionId, 'status': 'blank', 'item_count': 0, 'amount': 0, 'minutes_elapsed': 0});
+    await db.transaction((txn) async {
+      final sectionRows = await txn.query('table_sections', where: "name = ?", whereArgs: [sectionName]);
+      String sectionId;
+      if (sectionRows.isEmpty) {
+        // Create new section
+        sectionId = 'sec_${sectionName.toLowerCase().replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}';
+        final maxSort = await txn.rawQuery('SELECT MAX(sort_order) as m FROM table_sections');
+        final nextSort = ((maxSort.first['m'] as int?) ?? 0) + 1;
+        await txn.insert('table_sections', {'id': sectionId, 'name': sectionName, 'sort_order': nextSort});
+      } else {
+        sectionId = sectionRows.first['id'] as String;
+      }
+      // BUGFIX: assign sort_order = (max in this section) + 1.0 so the
+      // new table lands at the END of the section's Wrap row, not at
+      // the start. Without this, all newly-added tables would default
+      // to sort_order = 0 and the loadTables() ORDER BY sort_order
+      // would put them at the top.
+      final maxTableSort = await txn.rawQuery(
+        'SELECT MAX(sort_order) as m FROM tables WHERE section_id = ?',
+        [sectionId]);
+      final nextTableSort = (((maxTableSort.first['m'] as num?)?.toDouble()) ?? 0.0) + 1.0;
+      final id = '${sectionId}_${label.toLowerCase().replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}';
+      await txn.insert('tables', {
+        'id': id, 'label': label, 'section_id': sectionId,
+        'status': 'blank', 'item_count': 0, 'amount': 0, 'minutes_elapsed': 0,
+        'sort_order': nextTableSort,
+      });
+    });
     await loadTables();
   }
 
   /// Add a range of tables to a section. [prefix] may be empty (numbers only).
   /// Adds labels prefix+from .. prefix+to, skipping any that already exist.
   /// Returns the number of tables actually added.
+  /// BUGFIX: original version did N section lookups + 2N inserts. Now wrapped
+  /// in a transaction so all tables (and the section if it didn't exist)
+  /// commit atomically — no orphan sections on partial failure.
   Future<int> addTableRange(String sectionName, String prefix, int from, int to) async {
     final db = await DatabaseHelper.database;
-    var sectionRows = await db.query('table_sections', where: "name = ?", whereArgs: [sectionName]);
-    String sectionId;
-    if (sectionRows.isEmpty) {
-      sectionId = 'sec_${sectionName.toLowerCase().replaceAll(' ', '_')}';
-      final maxSort = await db.rawQuery('SELECT MAX(sort_order) as m FROM table_sections');
-      final nextSort = asInt(maxSort.first['m']) + 1;
-      await db.insert('table_sections', {'id': sectionId, 'name': sectionName, 'sort_order': nextSort});
-    } else {
-      sectionId = sectionRows.first['id'] as String;
-    }
-
-    final existing = (await db.query('tables', where: "section_id = ?", whereArgs: [sectionId]))
-        .map((t) => asStr(t['label']).trim().toLowerCase())
-        .toSet();
-
-    int added = 0;
     final start = from <= to ? from : to;
     final end = from <= to ? to : from;
-    for (int n = start; n <= end; n++) {
-      final label = '$prefix$n'.trim();
-      if (label.isEmpty || existing.contains(label.toLowerCase())) continue;
-      final id = '${sectionId}_${label.toLowerCase().replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}_$n';
-      await db.insert('tables', {'id': id, 'label': label, 'section_id': sectionId, 'status': 'blank', 'item_count': 0, 'amount': 0, 'minutes_elapsed': 0});
-      existing.add(label.toLowerCase());
-      added++;
-    }
+
+    int added = 0;
+    await db.transaction((txn) async {
+      final sectionRows = await txn.query('table_sections', where: "name = ?", whereArgs: [sectionName]);
+      String sectionId;
+      if (sectionRows.isEmpty) {
+        sectionId = 'sec_${sectionName.toLowerCase().replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}';
+        final maxSort = await txn.rawQuery('SELECT MAX(sort_order) as m FROM table_sections');
+        final nextSort = ((maxSort.first['m'] as int?) ?? 0) + 1;
+        await txn.insert('table_sections', {'id': sectionId, 'name': sectionName, 'sort_order': nextSort});
+      } else {
+        sectionId = sectionRows.first['id'] as String;
+      }
+
+      final existing = (await txn.query('tables', where: "section_id = ?", whereArgs: [sectionId]))
+          .map((t) => (t['label'] as String).trim().toLowerCase())
+          .toSet();
+
+      // BUGFIX: assign each new table a sort_order of (current max + n + 1)
+      // so the tables land at the END of the section's Wrap row, not at the
+      // top. Without this, all newly-added tables would default to
+      // sort_order = 0 and the loadTables() ORDER BY sort_order would
+      // shuffle them to the front of the row.
+      final maxTableSort = await txn.rawQuery(
+        'SELECT MAX(sort_order) as m FROM tables WHERE section_id = ?',
+        [sectionId]);
+      double nextTableSort = (((maxTableSort.first['m'] as num?)?.toDouble()) ?? 0.0) + 1.0;
+
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      for (int n = start; n <= end; n++) {
+        final label = '$prefix$n'.trim();
+        if (label.isEmpty || existing.contains(label.toLowerCase())) continue;
+        final id = '${sectionId}_${label.toLowerCase().replaceAll(' ', '_')}_${ts}_$n';
+        await txn.insert('tables', {
+          'id': id, 'label': label, 'section_id': sectionId,
+          'status': 'blank', 'item_count': 0, 'amount': 0, 'minutes_elapsed': 0,
+          'sort_order': nextTableSort,
+        });
+        existing.add(label.toLowerCase());
+        nextTableSort += 1.0;
+        added++;
+      }
+    });
     await loadTables();
     return added;
   }
@@ -197,7 +216,7 @@ class TableProvider extends ChangeNotifier {
     final db = await DatabaseHelper.database;
     final secId = 'sec_${name.toLowerCase().replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}';
     final countResult = await db.rawQuery('SELECT COUNT(*) as cnt FROM table_sections');
-    final sortOrder = asInt(countResult.first['cnt']);
+    final sortOrder = (countResult.first['cnt'] as int?) ?? 0;
     await db.insert('table_sections', {'id': secId, 'name': name, 'sort_order': sortOrder});
     await loadTables();
   }
@@ -237,7 +256,7 @@ class TableProvider extends ChangeNotifier {
     final db = await DatabaseHelper.database;
     final secRows = await db.query('table_sections', where: "name = ?", whereArgs: [sectionName]);
     if (secRows.isEmpty) return true;
-    final sectionId = asStr(secRows.first['id']);
+    final sectionId = secRows.first['id'] as String;
 
     // Block deletion if any table is occupied.
     for (final sec in _sections) {

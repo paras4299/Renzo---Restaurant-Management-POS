@@ -2,16 +2,15 @@ enum OrderType { dineIn, delivery, pickUp }
 
 enum PaymentMethod { cash, card, due, other }
 
-/// Never-throwing parsers. The DB can contain values written by other screens
-/// or other builds (e.g. 'upi', 'part', 'not_paid', 'pickup') — a plain
-/// `firstWhere` without orElse crashes the whole order list on those.
+/// Never-throwing parsers. The DB can hold values written by other screens
+/// or older builds (e.g. 'upi', 'part', 'not_paid', 'pickup'); a plain
+/// `firstWhere` without `orElse` crashed the whole order list on those.
 OrderType parseOrderType(Object? raw) {
   final s = (raw ?? '').toString().toLowerCase().replaceAll('_', '').replaceAll(' ', '');
   for (final t in OrderType.values) {
     if (t.name.toLowerCase() == s) return t;
   }
-  if (s == 'pickup' || s == 'takeaway' || s == 'parcel') return OrderType.pickUp;
-  if (s == 'delivery' || s == 'homedelivery') return OrderType.delivery;
+  if (s == 'takeaway' || s == 'parcel') return OrderType.pickUp;
   return OrderType.dineIn;
 }
 
@@ -35,7 +34,7 @@ String paymentLabel(Object? raw) {
     case 'not_paid': return 'Not Paid';
     case 'upi': return 'UPI';
     case 'part': return 'Part';
-    case 'other': return 'Other / UPI';
+    case 'other': return 'UPI / Other';
     case '': return 'Unknown';
     default: return s[0].toUpperCase() + s.substring(1);
   }
@@ -44,6 +43,12 @@ String paymentLabel(Object? raw) {
 class OrderItem {
   final String id;
   final String name;
+  /// Gujarati translation (cached at add-to-cart time so the order panel
+  /// can render Gujarati without a second DB lookup). Empty string when
+  /// no translation is available.
+  final String nameGu;
+  /// Hindi translation (same as above). Empty when unavailable.
+  final String nameHi;
   final double price;
   double quantity;
   bool isChecked;
@@ -53,6 +58,8 @@ class OrderItem {
   OrderItem({
     required this.id,
     required this.name,
+    this.nameGu = '',
+    this.nameHi = '',
     required this.price,
     double quantity = 1,
     this.isChecked = false,
@@ -61,6 +68,16 @@ class OrderItem {
   }) : quantity = quantity;
 
   double get total => price * quantity;
+
+  /// Pick the right display name based on the cashier's language toggle.
+  /// Used by the order panel + note dialog + variant picker.
+  /// `showGu` / `showHi` come from Settings → Menu.
+  /// Falls back to English when no translation is present.
+  String getDisplayName({required bool showGu, required bool showHi}) {
+    if (showGu && nameGu.isNotEmpty) return nameGu;
+    if (showHi && nameHi.isNotEmpty) return nameHi;
+    return name;
+  }
 }
 
 class CustomerDetails {
@@ -127,3 +144,4 @@ class HoldOrder {
     required this.createdAt,
   });
 }
+

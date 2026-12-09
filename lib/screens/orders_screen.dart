@@ -5,9 +5,8 @@ import '../data/database_helper.dart';
 import '../models/order_model.dart';
 import '../providers/order_provider.dart';
 import '../providers/table_provider.dart';
-import '../theme/app_theme.dart';
 import '../utils/print_service.dart';
-import '../utils/db_num.dart';
+import '../theme/design_system.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
@@ -22,6 +21,9 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
+    // User preference: default to Pick Up (index 2). Matches the
+    // home-screen Orders / Recent panels so all 3 places show the
+    // same first tab when the cashier opens them.
     _tabController = TabController(length: 4, vsync: this, initialIndex: 2);
     Future.microtask(() => context.read<OrderProvider>().loadOrders());
   }
@@ -232,7 +234,7 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
       'SELECT order_id, MAX(kot_number) as kot_number FROM kots WHERE order_id IN ($placeholders) GROUP BY order_id',
       orderIds,
     );
-    return {for (final r in rows) asStr(r['order_id']): asInt(r['kot_number'])};
+    return {for (final r in rows) r['order_id'] as String: (r['kot_number'] as int? ?? 0)};
   }
 
   Widget _summaryTile(String value, String label, Color color, IconData icon) {
@@ -246,7 +248,16 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
+            // BUGFIX: detect rupee prefix and use Material icon
+            // (RupeeAmount) so it doesn't render as `?` on Windows.
+            value.contains('\u20B9')
+                ? RupeeAmount(
+                    amount: value.replaceAll('\u20B9', '').trim(),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  )
+                : Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(label, style: const TextStyle(fontSize: 10, color: AppColors.textTertiary, fontWeight: FontWeight.w500)),
           ]),
         ),
@@ -340,9 +351,11 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
             ),
             // Status + amount
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(
-                '\u20B9${order.total.toStringAsFixed(0)}',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+              RupeeAmount(
+                amount: order.total.toStringAsFixed(0),
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
               ),
               const SizedBox(height: 4),
               Container(
@@ -507,12 +520,12 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
 
     final items = kotItems.map<Map<String, dynamic>>((i) => {
       'name': i['item_name'] as String,
-      'quantity': asDouble(i['quantity'], 1),
+      'quantity': (i['quantity'] as num).toInt(),
       'note': (i['note'] as String?) ?? '',
     }).toList();
 
     final printed = await printService.printKOT(
-      kotNumber: asInt(kot['kot_number']),
+      kotNumber: kot['kot_number'] as int,
       orderType: kot['order_type'] as String? ?? 'dineIn',
       tableLabel: kot['table_label'] as String?,
       captainName: captainName,
@@ -554,7 +567,7 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
       name: i['item_name'] as String,
       price: (i['price'] as num).toDouble(),
       quantity: (i['quantity'] as num).toDouble(),
-      isParcel: asInt(i['is_parcel']) == 1,
+      isParcel: (i['is_parcel'] as int? ?? 0) == 1,
     )).toList();
     final total = items.fold<double>(0, (sum, item) => sum + item.total);
 
@@ -621,11 +634,11 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
                       if (item.isParcel) ...[
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(color: const Color(0xFFFFF3E0), borderRadius: BorderRadius.circular(8)),
+                          decoration: BoxDecoration(color: AppColors.warningLight, borderRadius: BorderRadius.circular(8)),
                           child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(Icons.shopping_bag_outlined, size: 10, color: Color(0xFFFF8F00)),
+                            Icon(Icons.shopping_bag_outlined, size: 10, color: AppColors.warningDark),
                             SizedBox(width: 3),
-                            Text('Parcel', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFFF8F00))),
+                            Text('Parcel', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.warningDark)),
                           ]),
                         ),
                         const SizedBox(width: 6),
@@ -638,10 +651,11 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
                       const SizedBox(width: 12),
                       SizedBox(
                         width: 70,
-                        child: Text(
-                          '\u20B9${item.total.toStringAsFixed(0)}',
+                        child: RupeeAmount(
+                          amount: item.total.toStringAsFixed(0),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
                           textAlign: TextAlign.right,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ]),
@@ -655,7 +669,12 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
                 child: Row(children: [
                   const Text('Grand Total', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.success)),
                   const Spacer(),
-                  Text('\u20B9${total.toStringAsFixed(0)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.success)),
+                  RupeeAmount(
+                    amount: total.toStringAsFixed(0),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.success,
+                  ),
                 ]),
               ),
               const SizedBox(height: 16),
@@ -736,12 +755,6 @@ class _SettleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Only show settle on active orders
-    final isActive = order.paymentMethod == PaymentMethod.cash &&
-        !['completed'].contains(
-          // We infer "active" if items exist and it's loaded from provider's active list
-          context.read<OrderProvider>().activeOrders.any((o) => o.id == order.id) ? 'active' : 'completed',
-        );
     return ElevatedButton.icon(
       onPressed: () => _pickPaymentAndSettle(context),
       icon: const Icon(Icons.check_circle_outline, size: 16, color: Colors.white),
@@ -762,15 +775,15 @@ class _SettleButton extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: const Text('Settle Order', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Select payment method:', style: TextStyle(fontSize: 13, color: Color(0xFF666666))),
+          const Text('Select payment method:', style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
           const SizedBox(height: 12),
-          _payRow(ctx, context, 'Cash', Icons.payments_outlined, PaymentMethod.cash, const Color(0xFF43A047)),
+          _payRow(ctx, context, 'Cash', Icons.payments_outlined, PaymentMethod.cash, AppColors.success),
           const SizedBox(height: 8),
-          _payRow(ctx, context, 'Card', Icons.credit_card_outlined, PaymentMethod.card, const Color(0xFF1565C0)),
+          _payRow(ctx, context, 'Card', Icons.credit_card_outlined, PaymentMethod.card, AppColors.info),
           const SizedBox(height: 8),
-          _payRow(ctx, context, 'Due', Icons.schedule_outlined, PaymentMethod.due, const Color(0xFFFF8F00)),
+          _payRow(ctx, context, 'Due', Icons.schedule_outlined, PaymentMethod.due, AppColors.warningDark),
           const SizedBox(height: 8),
-          _payRow(ctx, context, 'Other', Icons.more_horiz, PaymentMethod.other, const Color(0xFF888888)),
+          _payRow(ctx, context, 'Other', Icons.more_horiz, PaymentMethod.other, AppColors.textTertiary),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
@@ -786,9 +799,9 @@ class _SettleButton extends StatelessWidget {
         final orderProvider = pageCtx.read<OrderProvider>();
         final tableProvider = pageCtx.read<TableProvider>();
         if (order.tableId != null) {
-          // Settle everything open on the table (one table = one bill), then clear it.
+          // Settle the whole table as one bill and clear it.
           await orderProvider.settleTable(order.tableId!, method.name);
-          await tableProvider.refreshTableFromOrders(order.tableId!);
+          await tableProvider.loadTables();
         } else {
           await orderProvider.completeOrder(order.id, method);
         }

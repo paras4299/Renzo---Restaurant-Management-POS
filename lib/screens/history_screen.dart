@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../data/database_helper.dart';
-import '../theme/app_theme.dart';
-import '../utils/db_num.dart';
+import '../theme/design_system.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -51,66 +50,77 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
       child: Column(children: [
         // Top row
         Container(
-          height: 60,
+          height: 64,
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Row(children: [
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
+            Material(
+              color: Colors.transparent,
               child: InkWell(
                 onTap: () => Navigator.pop(context),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(9),
                 child: Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceAlt,
-                    borderRadius: BorderRadius.circular(8),
+                    color: AppColors.bg,
+                    borderRadius: BorderRadius.circular(9),
                   ),
-                  child: const Icon(Icons.arrow_back, size: 18, color: AppColors.textPrimary),
+                  child: const Icon(Icons.arrow_back_rounded, size: 18, color: AppColors.textSecondary),
                 ),
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 14),
             Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: AppColors.primaryLight,
-                borderRadius: BorderRadius.circular(8),
+                gradient: const LinearGradient(
+                  colors: [AppColors.brand, AppColors.brandDark],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(9),
+                boxShadow: [BoxShadow(color: AppColors.brandDark.withValues(alpha: 0.3), blurRadius: 6, offset: const Offset(0, 2))],
               ),
-              child: const Icon(Icons.history, size: 20, color: AppColors.primary),
+              child: const Icon(Icons.history_rounded, color: Colors.white, size: 20),
             ),
             const SizedBox(width: 12),
             const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text('History & Archives', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-                Text('Search past orders, KOTs, customers and settlements', style: TextStyle(fontSize: 11, color: AppColors.textTertiary)),
+                Text('History & Archives', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.darkBg, height: 1.1)),
+                SizedBox(height: 2),
+                Text('Search past orders, KOTs, customers and settlements', style: TextStyle(fontSize: 11, color: AppColors.textTertiary, fontWeight: FontWeight.w500)),
               ],
             ),
             const Spacer(),
+            IconButton(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+              tooltip: 'Close',
+            ),
           ]),
         ),
         // Tabs
         Container(
           decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: AppColors.borderLight)),
+            border: Border(top: BorderSide(color: AppColors.border)),
           ),
           child: TabBar(
             controller: _tabController,
             indicatorColor: AppColors.primary,
-            indicatorWeight: 2.5,
+            indicatorWeight: 3,
             indicatorSize: TabBarIndicatorSize.label,
             labelColor: AppColors.primary,
             unselectedLabelColor: AppColors.textTertiary,
-            labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+            labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+            unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             dividerColor: Colors.transparent,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             tabs: const [
-              Tab(height: 46, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.receipt_long, size: 16), SizedBox(width: 8), Text('Orders')])),
-              Tab(height: 46, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.restaurant_menu, size: 16), SizedBox(width: 8), Text('KOTs')])),
-              Tab(height: 46, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.people_outline, size: 16), SizedBox(width: 8), Text('Customers')])),
-              Tab(height: 46, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.account_balance_wallet_outlined, size: 16), SizedBox(width: 8), Text('Settlements')])),
+              Tab(height: 50, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.receipt_long_rounded, size: 15), SizedBox(width: 8), Text('Orders')])),
+              Tab(height: 50, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.restaurant_menu_rounded, size: 15), SizedBox(width: 8), Text('KOTs')])),
+              Tab(height: 50, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.people_alt_rounded, size: 15), SizedBox(width: 8), Text('Customers')])),
+              Tab(height: 50, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.account_balance_wallet_rounded, size: 15), SizedBox(width: 8), Text('Settlements')])),
             ],
           ),
         ),
@@ -245,9 +255,11 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
             ),
             // Right side: amount + status
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(
-                '\u20B9${(o['total'] as num? ?? 0).toStringAsFixed(0)}',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+              RupeeAmount(
+                amount: (o['total'] as num? ?? 0).toStringAsFixed(0),
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
               ),
               const SizedBox(height: 4),
               Container(
@@ -395,10 +407,11 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
                       const SizedBox(width: 12),
                       SizedBox(
                         width: 70,
-                        child: Text(
-                          '\u20B9${((i['price'] as num) * (i['quantity'] as num)).toStringAsFixed(0)}',
+                        child: RupeeAmount(
+                          amount: ((i['price'] as num) * (i['quantity'] as num)).toStringAsFixed(0),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
                           textAlign: TextAlign.right,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ]),
@@ -415,9 +428,11 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
                 child: Row(children: [
                   const Text('Grand Total', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.success)),
                   const Spacer(),
-                  Text(
-                    '\u20B9${total.toStringAsFixed(0)}',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.success),
+                  RupeeAmount(
+                    amount: total.toStringAsFixed(0),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.success,
                   ),
                 ]),
               ),
@@ -463,7 +478,7 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
             return MouseRegion(
               cursor: SystemMouseCursors.click,
               child: InkWell(
-                onTap: () => _showKOTDetail(asInt(k['id'])),
+                onTap: () => _showKOTDetail(k['id'] as int),
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   margin: const EdgeInsets.only(bottom: 8),
@@ -581,9 +596,11 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
                         child: Text('${c['order_count']} orders', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.info)),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        '\u20B9${(c['total_spent'] as num? ?? 0).toStringAsFixed(0)}',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.success),
+                      RupeeAmount(
+                        amount: (c['total_spent'] as num? ?? 0).toStringAsFixed(0),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.success,
                       ),
                     ]),
                     const SizedBox(width: 8),
@@ -633,9 +650,11 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
                   Text('${0} settled orders', style: TextStyle(fontSize: 11, color: AppColors.textTertiary)),
                 ]),
               ),
-              Text(
-                '\u20B9${totalRevenue.toStringAsFixed(0)}',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.success),
+              RupeeAmount(
+                amount: totalRevenue.toStringAsFixed(0),
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: AppColors.success,
               ),
             ]),
           ),
@@ -680,9 +699,11 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      '\u20B9${(o['total'] as num? ?? 0).toStringAsFixed(0)}',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.success),
+                    RupeeAmount(
+                      amount: (o['total'] as num? ?? 0).toStringAsFixed(0),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.success,
                     ),
                   ]),
                 );
@@ -706,7 +727,7 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
     switch (method.toLowerCase()) {
       case 'cash': return AppColors.success;
       case 'card': return AppColors.info;
-      case 'upi': return const Color(0xFF7B1FA2);
+      case 'upi': return AppColors.purple;
       case 'due': return AppColors.warning;
       default: return AppColors.textTertiary;
     }
@@ -876,9 +897,10 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
                         ),
                         const SizedBox(width: 10),
                         Expanded(child: Text(date, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary))),
-                        Text(
-                          '\u20B9${(o['total'] as num? ?? 0).toStringAsFixed(0)}',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                        RupeeAmount(
+                          amount: (o['total'] as num? ?? 0).toStringAsFixed(0),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
                         ),
                       ]),
                     );
@@ -901,7 +923,16 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
         border: Border.all(color: color.withValues(alpha: 0.15)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: color)),
+        // BUGFIX: if value contains the rupee unicode char, render with
+        // the Material icon (RupeeAmount) so it doesn't show as `?`.
+        value.contains('\u20B9')
+            ? RupeeAmount(
+                amount: value.replaceAll('\u20B9', '').trim(),
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: color,
+              )
+            : Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: color)),
         const SizedBox(height: 2),
         Text(label, style: const TextStyle(fontSize: 10, color: AppColors.textTertiary, fontWeight: FontWeight.w500)),
       ]),

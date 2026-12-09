@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'captain_app.dart';
+import '../../theme/design_system.dart';
 
 class CaptainConnectScreen extends StatefulWidget {
   const CaptainConnectScreen({super.key});
@@ -184,20 +185,20 @@ class _CaptainConnectScreenState extends State<CaptainConnectScreen> {
           const SizedBox(height: 20),
           Text('RENZO', style: GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 3)),
           const SizedBox(height: 2),
-          Text('Captain App', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w400, color: const Color(0xFF888888), letterSpacing: 1)),
+          Text('Captain App', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w400, color: AppColors.textTertiary, letterSpacing: 1)),
           const SizedBox(height: 30),
           if (_scanning) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF888888))),
+            const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.textTertiary)),
             const SizedBox(width: 8),
-            Text('Searching POS...', style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF888888))),
+            Text('Searching POS...', style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textTertiary)),
           ]),
           if (_foundServer != null) Container(
             margin: const EdgeInsets.only(bottom: 16), padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: const Color(0xFF1B5E20).withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: AppColors.successDark.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)),
             child: Row(children: [
-              const Icon(Icons.check_circle, color: Color(0xFF66BB6A), size: 18),
+              const Icon(Icons.check_circle, color: AppColors.success, size: 18),
               const SizedBox(width: 8),
-              Text('POS found', style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF66BB6A), fontWeight: FontWeight.w500)),
+              Text('POS found', style: GoogleFonts.poppins(fontSize: 12, color: AppColors.success, fontWeight: FontWeight.w500)),
             ]),
           ),
           const SizedBox(height: 8),
@@ -213,13 +214,13 @@ class _CaptainConnectScreenState extends State<CaptainConnectScreen> {
           const SizedBox(height: 24),
           SizedBox(width: double.infinity, height: 52, child: ElevatedButton(
             onPressed: _connecting ? null : _login,
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE53935), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)), elevation: 0),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.brand, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)), elevation: 0),
             child: _connecting
               ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
               : Text('Login', style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white)),
           )),
           const SizedBox(height: 14),
-          TextButton(onPressed: _autoDiscover, child: Text('Scan Again', style: GoogleFonts.poppins(color: const Color(0xFF888888), fontSize: 13))),
+          TextButton(onPressed: _autoDiscover, child: Text('Scan Again', style: GoogleFonts.poppins(color: AppColors.textTertiary, fontSize: 13))),
         ]),
       ))),
     );
@@ -232,9 +233,9 @@ class _CaptainConnectScreenState extends State<CaptainConnectScreen> {
       style: GoogleFonts.poppins(fontSize: 14, color: Colors.white),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: GoogleFonts.poppins(color: const Color(0xFF666666), fontSize: 13),
-        prefixIcon: Icon(icon, size: 20, color: const Color(0xFF666666)),
-        suffixIcon: isPassword ? IconButton(icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, size: 20, color: const Color(0xFF666666)), onPressed: () => setState(() => _obscurePassword = !_obscurePassword)) : null,
+        hintStyle: GoogleFonts.poppins(color: AppColors.textSecondary, fontSize: 13),
+        prefixIcon: Icon(icon, size: 20, color: AppColors.textSecondary),
+        suffixIcon: isPassword ? IconButton(icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, size: 20, color: AppColors.textSecondary), onPressed: () => setState(() => _obscurePassword = !_obscurePassword)) : null,
         filled: true, fillColor: const Color(0xFF16213E),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),

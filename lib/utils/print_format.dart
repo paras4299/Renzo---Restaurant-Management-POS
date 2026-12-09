@@ -354,6 +354,7 @@ Future<List<int>> generateBillImage({
   double deliveryCharge = 0,
   required double grandTotal,
   int dotsWide = 576,
+  String printLanguage = 'en', // 'en' (default) | 'gu' | 'both'
 }) async {
   final now = DateTime.now();
   final date = DateFormat('dd/MM/yy').format(now);
@@ -362,20 +363,21 @@ Future<List<int>> generateBillImage({
 
   final lines = <RLine>[];
 
-  // ─── Header (centered) ───
-  lines.add(RLine.text(restaurantName, fontSize: 42, bold: true, align: TextAlign.center, botPad: 4));
+  // ─── Header (centered) — matches demo layout ───
+  // Demo: "Ram Restaurant" (bold, large) / address / phone
+  lines.add(RLine.text(restaurantName, fontSize: 38, bold: true, align: TextAlign.center, botPad: 2));
   if (address.isNotEmpty) {
-    lines.add(RLine.text(address, fontSize: 26, align: TextAlign.center, botPad: 2));
+    lines.add(RLine.text(address, fontSize: 24, align: TextAlign.center, botPad: 1));
   }
   if (phone.isNotEmpty) {
-    lines.add(RLine.text('Mo :- $phone', fontSize: 26, align: TextAlign.center, botPad: 4));
+    lines.add(RLine.text('Mo :- $phone', fontSize: 24, align: TextAlign.center, botPad: 3));
   }
   lines.add(const RLine.line());
 
-  // ─── Customer name (optional) ───
+  // ─── Customer name (optional) — demo shows it underlined / handwritten style ───
   if (customerName != null && customerName.isNotEmpty) {
     final mob = (customerMobile != null && customerMobile.isNotEmpty) ? '   $customerMobile' : '';
-    lines.add(RLine.text('Name: $customerName$mob', fontSize: 27, bold: true, botPad: 4));
+    lines.add(RLine.text('Name: $customerName$mob', fontSize: 26, bold: true, botPad: 3));
     lines.add(const RLine.line());
   }
 
@@ -383,41 +385,62 @@ Future<List<int>> generateBillImage({
   final typeLabel = _typeLabel(orderType);
   final tableStr = (tableLabel != null && tableLabel.isNotEmpty) ? '$typeLabel: $tableLabel' : typeLabel;
   lines.add(RLine.row([
-    RCell('Date: $date', 0.55, TextAlign.left),
-    RCell(tableStr, 0.45, TextAlign.right, true),
-  ], fontSize: 26, botPad: 2));
+    RCell('Date: $date', 0.50, TextAlign.left),
+    RCell(tableStr, 0.50, TextAlign.right, true),
+  ], fontSize: 24, botPad: 1));
   lines.add(RLine.row([
-    RCell(time, 0.55, TextAlign.left),
-    RCell('Bill No.: $billNumber', 0.45, TextAlign.right),
-  ], fontSize: 26, botPad: 2));
+    RCell(time, 0.50, TextAlign.left),
+    RCell('Bill No.: $billNumber', 0.50, TextAlign.right),
+  ], fontSize: 24, botPad: 1));
   if (cashierName != null && cashierName.isNotEmpty) {
-    lines.add(RLine.text('Cashier: $cashierName', fontSize: 24, botPad: 2));
+    lines.add(RLine.text('Cashier: $cashierName', fontSize: 22, botPad: 1));
   }
   lines.add(const RLine.line());
 
   // ─── Items header ───
   lines.add(RLine.row(const [
     RCell('Item', 0.46, TextAlign.left),
-    RCell('Qty', 0.14, TextAlign.right),
+    RCell('Qty.', 0.14, TextAlign.right),
     RCell('Price', 0.20, TextAlign.right),
     RCell('Amount', 0.20, TextAlign.right),
-  ], fontSize: 27, bold: true));
+  ], fontSize: 26, bold: true));
   lines.add(const RLine.line());
 
   // ─── Items ───
+  // Print-language handling mirrors the KOT:
+  //   'en'   → English only (default)
+  //   'gu'   → Gujarati only
+  //   'both' → English on top, Gujarati on the next line in a smaller font
   for (final item in items) {
-    final name = item['name'] as String;
+    final enName = (item['name'] as String?) ?? '';
+    final guName = (item['nameLocal'] as String?)?.trim() ?? '';
     final qty = (item['quantity'] as num).toDouble();
     final price = (item['price'] as num).toDouble();
     final amount = price * qty;
+
+    final displayName = switch (printLanguage) {
+      'gu' when guName.isNotEmpty => guName,
+      'gu' => enName,
+      _ => enName, // 'en' and 'both' both render the English name as the primary line
+    };
+
     lines.add(RLine.row([
-      RCell(name, 0.46, TextAlign.left),
+      RCell(displayName, 0.46, TextAlign.left),
       RCell(_fmtQty(qty), 0.14, TextAlign.right),
       RCell(price.toStringAsFixed(2), 0.20, TextAlign.right),
       RCell(amount.toStringAsFixed(2), 0.20, TextAlign.right),
-    ], fontSize: 26));
+    ], fontSize: 24));
+    // In 'both' mode, add the Gujarati line directly under the English.
+    if (printLanguage == 'both' && guName.isNotEmpty && guName != enName) {
+      lines.add(RLine.row([
+        RCell(guName, 0.46, TextAlign.left),
+        RCell('', 0.14, TextAlign.right),
+        RCell('', 0.20, TextAlign.right),
+        RCell('', 0.20, TextAlign.right),
+      ], fontSize: 20, botPad: 1));
+    }
     if (item['note'] != null && (item['note'] as String).isNotEmpty) {
-      lines.add(RLine.text('   Note: ${item['note']}', fontSize: 22, botPad: 0));
+      lines.add(RLine.text('   Note: ${item['note']}', fontSize: 20, botPad: 0));
     }
   }
   lines.add(const RLine.line());
@@ -427,45 +450,45 @@ Future<List<int>> generateBillImage({
     RCell('Total Qty: $totalQty', 0.45, TextAlign.left),
     RCell('Sub Total', 0.30, TextAlign.right),
     RCell(subtotal.toStringAsFixed(2), 0.25, TextAlign.right),
-  ], fontSize: 26));
+  ], fontSize: 24));
   if (discount > 0) {
     lines.add(RLine.row([
       RCell('', 0.45, TextAlign.left),
       RCell('Discount', 0.30, TextAlign.right),
       RCell('- ${discount.toStringAsFixed(2)}', 0.25, TextAlign.right),
-    ], fontSize: 26));
+    ], fontSize: 24));
   }
   if (gst > 0) {
     lines.add(RLine.row([
       RCell('', 0.45, TextAlign.left),
       RCell('GST', 0.30, TextAlign.right),
       RCell('+ ${gst.toStringAsFixed(2)}', 0.25, TextAlign.right),
-    ], fontSize: 26));
+    ], fontSize: 24));
   }
   if (deliveryCharge > 0) {
     lines.add(RLine.row([
       RCell('', 0.45, TextAlign.left),
       RCell('Delivery', 0.30, TextAlign.right),
       RCell('+ ${deliveryCharge.toStringAsFixed(2)}', 0.25, TextAlign.right),
-    ], fontSize: 26));
+    ], fontSize: 24));
   }
   lines.add(const RLine.line());
 
-  // ─── Grand total (bold, larger) ───
+  // ─── Grand total (bold, larger) — demo shows it as the most prominent row ───
   lines.add(RLine.row([
     RCell('Grand Total', 0.5, TextAlign.left),
-    RCell('\u20B9${grandTotal.toStringAsFixed(2)}', 0.5, TextAlign.right),
-  ], fontSize: 40, bold: true, topPad: 4, botPad: 4));
+    RCell('Rs.${grandTotal.toStringAsFixed(2)}', 0.5, TextAlign.right),
+  ], fontSize: 36, bold: true, topPad: 3, botPad: 3));
   lines.add(const RLine.line());
 
   // ─── Footer — centered ───
-  lines.add(RLine.text('Thank You & Visit Again', fontSize: 26, align: TextAlign.center, topPad: 8, botPad: 6));
+  lines.add(RLine.text('Thanks You & Visit Again', fontSize: 24, align: TextAlign.center, topPad: 6, botPad: 4));
   lines.add(const RLine.gap());
 
   return ReceiptRenderer.renderToEscPos(lines, dotsWide: dotsWide);
 }
 
-/// Build ESC/POS raster bytes for a KOT using a clean proportional font.
+/// Build ESC/POS raster bytes for a KOT using a clean monospace font.
 /// Layout matches the reference KOT slip:
 ///   centered date/time, "KOT - number", order type, "Table No: label",
 ///   dashed separator, Captain, dashed separator,
@@ -482,6 +505,7 @@ Future<List<int>> generateKOTImage({
   bool isRepeatKOT = false,
   String? orderNote,
   int dotsWide = 576,
+  String printLanguage = 'en', // 'en' (default) | 'gu' | 'both'
 }) async {
   final now = DateTime.now();
   final date = DateFormat('dd/MM/yy').format(now);
@@ -491,51 +515,79 @@ Future<List<int>> generateKOTImage({
 
   // Repeat / parcel indicator at very top
   if (isRepeatKOT && !isParcelKOT) {
-    lines.add(RLine.text('RUNNING TABLE - ADD ON ORDER', fontSize: 28, bold: true, align: TextAlign.center, botPad: 4));
+    lines.add(RLine.text('RUNNING TABLE - ADD ON ORDER', fontSize: 26, bold: true, align: TextAlign.center, botPad: 2));
   }
   if (isParcelKOT) {
-    lines.add(RLine.text('** PARCEL **', fontSize: 32, bold: true, align: TextAlign.center, botPad: 4));
+    lines.add(RLine.text('** PARCEL **', fontSize: 30, bold: true, align: TextAlign.center, botPad: 2));
   }
 
-  // Centered header block
-  lines.add(RLine.text('$date $time', fontSize: 26, align: TextAlign.center, botPad: 2));
-  lines.add(RLine.text('KOT - $kotNumber', fontSize: 34, bold: true, align: TextAlign.center, botPad: 2));
-  lines.add(RLine.text(_typeLabel(orderType), fontSize: 30, bold: true, align: TextAlign.center, botPad: 2));
+  // ─── Centered header block — matches demo layout ───
+  // Demo: "22/06/26 20:15" / "KOT - 57" / "Dine In" / "Table No: F2"
+  lines.add(RLine.text('$date $time', fontSize: 24, align: TextAlign.center, botPad: 1));
+  lines.add(RLine.text('KOT - $kotNumber', fontSize: 32, bold: true, align: TextAlign.center, botPad: 1));
+  lines.add(RLine.text(_typeLabel(orderType), fontSize: 28, bold: true, align: TextAlign.center, botPad: 1));
   if (tableLabel != null && tableLabel.isNotEmpty) {
-    lines.add(RLine.text('Table No: $tableLabel', fontSize: 32, bold: true, align: TextAlign.center, botPad: 2));
+    lines.add(RLine.text('Table No: $tableLabel', fontSize: 30, bold: true, align: TextAlign.center, botPad: 2));
   }
   lines.add(const RLine.sep());
 
-  // Captain
+  // Captain (left-aligned, smaller — matches demo)
   if (captainName != null && captainName.isNotEmpty) {
-    lines.add(RLine.text('Captain: $captainName', fontSize: 26, botPad: 2));
+    lines.add(RLine.text('Captain: $captainName', fontSize: 24, botPad: 1));
     lines.add(const RLine.sep());
   }
 
   // Customer details (if provided — takeaway / delivery orders)
   if (customerName != null && customerName.isNotEmpty) {
     final mobStr = (customerMobile != null && customerMobile.isNotEmpty) ? '  |  $customerMobile' : '';
-    lines.add(RLine.text('Customer: $customerName$mobStr', fontSize: 26, bold: true, botPad: 2));
+    lines.add(RLine.text('Customer: $customerName$mobStr', fontSize: 24, bold: true, botPad: 1));
     lines.add(const RLine.sep());
   }
 
-  // Items header: "Qty. Item" (left) ... "Special Note" (right) — not bold
+  // ─── Items header: "Qty. Item" (left) ... "Special Note" (right) ───
+  // Demo: "Qty. Item" on the left, "Special Note" on the right (small caps look).
+  // NOT bold — matches demo.
   lines.add(RLine.row(const [
     RCell('Qty. Item', 0.70, TextAlign.left),
     RCell('Special Note', 0.30, TextAlign.left),
-  ], fontSize: 26, botPad: 4));
+  ], fontSize: 24, botPad: 3));
 
   // Item rows: qty (normal) | item name (BOLD) | note (normal, -- when none)
+  // Print-language handling:
+  //   'en'   → English only (default)
+  //   'gu'   → Gujarati only (when the item has a translation; falls back to English)
+  //   'both' → English on top, Gujarati on the next line in a smaller font
   for (final item in items) {
-    final name = item['name'] as String;
+    final enName = (item['name'] as String?) ?? '';
+    final guName = (item['nameLocal'] as String?)?.trim() ?? '';
     final qty = (item['quantity'] as num).toDouble();
     final note = (item['note'] as String?)?.trim();
     final noteText = (note != null && note.isNotEmpty) ? note : '--';
+
+    final displayName = switch (printLanguage) {
+      'gu' when guName.isNotEmpty => guName,
+      'gu' => enName,
+      'both' when guName.isNotEmpty => enName,
+      'both' => enName,
+      _ => enName,
+    };
+
     lines.add(RLine.row([
-      RCell('  ${_fmtQty(qty)}', 0.12, TextAlign.left, false),
-      RCell(name, 0.58, TextAlign.left, true),
+      RCell(_fmtQty(qty), 0.08, TextAlign.left, false),
+      RCell(displayName, 0.62, TextAlign.left, true),
       RCell(noteText, 0.30, TextAlign.left, false),
-    ], fontSize: 30, botPad: 6));
+    ], fontSize: 28, botPad: 4));
+
+    // In 'gu' or 'both' mode, add the second line.
+    if (printLanguage == 'both' && guName.isNotEmpty && guName != enName) {
+      lines.add(RLine.row([
+        RCell('', 0.08, TextAlign.left, false),
+        RCell(guName, 0.62, TextAlign.left, false),
+        RCell('', 0.30, TextAlign.left, false),
+      ], fontSize: 22, botPad: 4));
+    } else if (printLanguage == 'gu' && guName.isEmpty) {
+      // No Gujarati available — silently fell back to English; nothing to add.
+    }
   }
 
   // Order-level note at the bottom

@@ -59,6 +59,91 @@ flutter:
         - asset: assets/fonts/Roboto-Regular.ttf
         - asset: assets/fonts/Roboto-Bold.ttf
           weight: 700
+    # Cascadia Mono — clean modern monospace that renders well at small sizes
+    # and gives the "typewriter" thermal look from a standard receipt printer.
+    - family: ReceiptMono
+      fonts:
+        - asset: assets/fonts/CascadiaMono-Regular.ttf
+        - asset: assets/fonts/CascadiaMono-Bold.ttf
+          weight: 700
+    # JetBrains Mono — programmer's favourite, clean ligature-free monospace.
+    - family: ReceiptJetBrains
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+        - asset: assets/fonts/JetBrainsMono-Bold.ttf
+          weight: 700
+    # Source Code Pro — Adobe's monospace, great for receipts and documentation.
+    - family: ReceiptSourceCode
+      fonts:
+        - asset: assets/fonts/SourceCodePro-Regular.ttf
+        - asset: assets/fonts/SourceCodePro-Bold.ttf
+          weight: 700
+    # IBM Plex Mono — IBM's design-system monospace, very legible.
+    - family: ReceiptIBMPlexMono
+      fonts:
+        - asset: assets/fonts/IBMPlexMono-Regular.ttf
+        - asset: assets/fonts/IBMPlexMono-Bold.ttf
+          weight: 700
+    # Fira Code — programmer's monospace with ligature support.
+    - family: ReceiptFiraCode
+      fonts:
+        - asset: assets/fonts/FiraCode-Regular.ttf
+        - asset: assets/fonts/FiraCode-Bold.ttf
+          weight: 700
+    # Inter — modern UI sans-serif, very crisp at small sizes.
+    - family: ReceiptInter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.otf
+        - asset: assets/fonts/Inter-Bold.otf
+          weight: 700
+    # Montserrat — modern geometric sans, very popular UI choice.
+    - family: ReceiptMontserrat
+      fonts:
+        - asset: assets/fonts/Montserrat-Regular.ttf
+        - asset: assets/fonts/Montserrat-Bold.ttf
+          weight: 700
+    # Manrope — modern geometric sans, used in many design systems.
+    - family: ReceiptManrope
+      fonts:
+        - asset: assets/fonts/Manrope-Regular.ttf
+        - asset: assets/fonts/Manrope-Bold.ttf
+          weight: 700
+    # DM Sans — clean modern sans, low-contrast geometric.
+    - family: ReceiptDMSans
+      fonts:
+        - asset: assets/fonts/DMSans-Regular.ttf
+        - asset: assets/fonts/DMSans-Bold.ttf
+          weight: 700
+    # Poppins — rounded geometric sans, very popular UI font.
+    - family: ReceiptPoppins
+      fonts:
+        - asset: assets/fonts/Poppins-Regular.ttf
+        - asset: assets/fonts/Poppins-Bold.ttf
+          weight: 700
+    # Inconsolata — classic monospace, hacker favourite.
+    - family: ReceiptInconsolata
+      fonts:
+        - asset: assets/fonts/Inconsolata-Regular.ttf
+        - asset: assets/fonts/Inconsolata-Bold.ttf
+          weight: 700
+    # Ubuntu Mono — Ubuntu's monospace, modern and legible.
+    - family: ReceiptUbuntuMono
+      fonts:
+        - asset: assets/fonts/UbuntuMono-Regular.ttf
+        - asset: assets/fonts/UbuntuMono-Bold.ttf
+          weight: 700
+    # Bebas Neue — single-weight, all-caps display font, very bold.
+    - family: ReceiptBebasNeue
+      fonts:
+        - asset: assets/fonts/BebasNeue-Regular.ttf
+    # Anton — single-weight heavy display, super bold.
+    - family: ReceiptAnton
+      fonts:
+        - asset: assets/fonts/Anton-Regular.ttf
+    # Archivo Black — single-weight all-black display.
+    - family: ReceiptArchivoBlack
+      fonts:
+        - asset: assets/fonts/ArchivoBlack-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

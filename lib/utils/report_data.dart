@@ -69,6 +69,7 @@ class BillRow {
   final String captainName;
   final String source;
   final int printCount;
+  final double paidAmount;
   final List<BillLine> lines;
   int editsAfterPrint = 0;
 
@@ -91,7 +92,14 @@ class BillRow {
     required this.source,
     required this.printCount,
     required this.lines,
+    this.paidAmount = 0,
   });
+
+  /// "POS" for counter orders, otherwise the captain's name.
+  String get takenBy {
+    if (source == 'captain') return captainName.isNotEmpty ? captainName : 'Captain app';
+    return captainName.isNotEmpty ? captainName : 'POS (counter)';
+  }
 
   double get itemCount => lines.fold(0, (s, l) => s + l.qty);
 
@@ -124,6 +132,8 @@ class ReportData {
   final Map<String, SummaryStat> byPayment;
   final Map<OrderType, SummaryStat> byType;
   final List<double> byHour; // 24 buckets, net sales
+  final Map<String, SummaryStat> byTakenBy; // POS / each captain
+  final Map<String, SummaryStat> byDay; // yyyy-MM-dd → sales
   final int kotCount;
   final int cancelledOrders;
   final int billsEditedAfterPrint;
@@ -137,6 +147,8 @@ class ReportData {
     required this.byPayment,
     required this.byType,
     required this.byHour,
+    required this.byTakenBy,
+    required this.byDay,
     required this.kotCount,
     required this.cancelledOrders,
     required this.billsEditedAfterPrint,
@@ -273,6 +285,8 @@ class ReportLoader {
     final byPayment = <String, SummaryStat>{};
     final byType = <OrderType, SummaryStat>{};
     final byHour = List<double>.filled(24, 0);
+    final byTakenBy = <String, SummaryStat>{};
+    final byDay = <String, SummaryStat>{};
 
     for (final o in orderRows) {
       final id = asStr(o['id']);
@@ -325,6 +339,7 @@ class ReportLoader {
         source: asStr(o['source'], 'pos'),
         printCount: asInt(o['print_count']),
         lines: lines,
+        paidAmount: asDouble(o['paid_amount']),
       );
       bills.add(bill);
 
@@ -335,6 +350,12 @@ class ReportLoader {
       t.count++;
       t.amount += bill.grandTotal;
       byHour[created.hour] += bill.grandTotal;
+      final c = byTakenBy.putIfAbsent(bill.takenBy, () => SummaryStat());
+      c.count++;
+      c.amount += bill.grandTotal;
+      final d = byDay.putIfAbsent(_d(created), () => SummaryStat());
+      d.count++;
+      d.amount += bill.grandTotal;
     }
 
     // Edits after the bill was printed (audit trail).
@@ -377,6 +398,8 @@ class ReportLoader {
       byPayment: byPayment,
       byType: byType,
       byHour: byHour,
+      byTakenBy: byTakenBy,
+      byDay: byDay,
       kotCount: asInt(kot.first['c']),
       cancelledOrders: asInt(cancelled.first['c']),
       billsEditedAfterPrint: editedBills,

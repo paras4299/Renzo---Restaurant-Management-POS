@@ -18,7 +18,9 @@ class TableItem {
   final String label;
   final String section;
   TableStatus status;
-  int itemCount;
+  // BUGFIX: itemCount is double now so kg-style fractional quantities
+  // (1.5 kg, 0.5 plate) display accurately on the table card.
+  double itemCount;
   double amount;
   int minutesElapsed;
   String? kotTime; // ISO timestamp when KOT was placed
@@ -39,7 +41,6 @@ class TableItem {
     if (kotTime == null) return minutesElapsed;
     final kotDateTime = DateTime.tryParse(kotTime!);
     if (kotDateTime == null) return minutesElapsed;
-    final m = DateTime.now().difference(kotDateTime).inMinutes;
-    return m < 0 ? 0 : m;
+    return DateTime.now().difference(kotDateTime).inMinutes;
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/design_system.dart';
 
 /// Renzo brand logo widget - used across POS and Captain app
 class RenzoLogo extends StatelessWidget {
@@ -39,7 +40,7 @@ class RenzoLogo extends StatelessWidget {
           Text(
             'Restaurant POS System',
             style: TextStyle(
-              color: darkBackground ? const Color(0xFFBDBDBD) : const Color(0xFF888888),
+              color: darkBackground ? AppColors.textDisabled : const Color(0xFF888888),
               fontSize: 12 * size,
               fontWeight: FontWeight.w400,
               letterSpacing: 1,

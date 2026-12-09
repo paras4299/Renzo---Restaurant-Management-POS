@@ -1,9 +1,12 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/order_model.dart';
-import '../theme/app_theme.dart';
+import '../theme/design_system.dart';
 import '../utils/db_num.dart';
+import '../utils/print_service.dart';
 import '../utils/report_data.dart';
+import '../utils/report_export.dart';
 
 /// Sales reports: overview, every settled bill, item-wise sales grouped by
 /// category (e.g. which pizza sold how much) and category totals.
@@ -179,6 +182,18 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
             ),
             const SizedBox(width: 8),
             _iconBtn(Icons.refresh, _load),
+            const SizedBox(width: 8),
+            ElevatedButton.icon(
+              onPressed: (_data == null || _loading) ? null : _openPrintDialog,
+              icon: const Icon(Icons.print_outlined, size: 17, color: Colors.white),
+              label: const Text('Print / PDF', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
           ]),
         ),
         TabBar(
@@ -291,6 +306,12 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
             const SizedBox(height: 16),
             _card('Payment Mode', Icons.payments_outlined, _paymentBreakdown(d)),
             const SizedBox(height: 16),
+            _card('Order Taken By', Icons.badge_outlined, _takenByBreakdown(d)),
+            const SizedBox(height: 16),
+            if (d.byDay.length > 1) ...[
+              _card('Day-wise Sales', Icons.calendar_month_outlined, _dayWise(d)),
+              const SizedBox(height: 16),
+            ],
             _card('Sales by Hour', Icons.schedule_outlined, _hourChart(d)),
           ]);
           final right = Column(children: [
@@ -381,7 +402,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
           child: LinearProgressIndicator(
             value: fraction.isNaN ? 0.0 : fraction.clamp(0, 1).toDouble(),
             minHeight: 7,
-            backgroundColor: AppColors.surfaceAlt,
+            backgroundColor: AppColors.bgAlt,
             valueColor: AlwaysStoppedAnimation(color),
           ),
         ),
@@ -412,6 +433,84 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
             total > 0 ? entries[i].value.amount / total : 0, palette[i % palette.length],
             sub: '${entries[i].value.count} bills'),
     ]);
+  }
+
+  Widget _takenByBreakdown(ReportData d) {
+    final total = d.netSales;
+    final entries = d.byTakenBy.entries.toList()..sort((a, b) => b.value.amount.compareTo(a.value.amount));
+    if (entries.isEmpty) return const Text('—');
+    return Column(children: [
+      for (final e in entries)
+        _barRow(e.key, _money.format(e.value.amount), total > 0 ? e.value.amount / total : 0,
+            e.key.startsWith('POS') ? AppColors.info : AppColors.purple, sub: '${e.value.count} bills'),
+    ]);
+  }
+
+  Widget _dayWise(ReportData d) {
+    final keys = d.byDay.keys.toList()..sort();
+    final maxV = d.byDay.values.fold<double>(0, (m, v) => v.amount > m ? v.amount : m);
+    return Column(children: [
+      for (final k in keys)
+        _barRow(
+          DateTime.tryParse(k) == null ? k : DateFormat('dd MMM, EEE').format(DateTime.parse(k)),
+          _money.format(d.byDay[k]!.amount),
+          maxV > 0 ? d.byDay[k]!.amount / maxV : 0,
+          AppColors.success,
+          sub: '${d.byDay[k]!.count} bills',
+        ),
+    ]);
+  }
+
+  // ───────────────────────────────────────────────────────────── print / pdf
+  final ReportPrintOptions _printOpts = ReportPrintOptions();
+
+  Future<void> _openPrintDialog() async {
+    final d = _data;
+    if (d == null) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => _ReportPrintDialog(
+        data: d,
+        options: _printOpts,
+        onPrint: () => _printThermal(d),
+        onPdf: () => _exportPdf(d),
+      ),
+    );
+  }
+
+  Future<void> _printThermal(ReportData d) async {
+    final ps = PrintService();
+    await ps.loadSettings(force: true);
+    final lines = ReportExport.thermalLines(d, _printOpts, restaurant: ps.restaurantName, dotsWide: ps.dotsWide);
+    final ok = await ps.printLines(lines);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ok ? 'Report sent to the bill printer' : 'Could not print: ${ps.lastError}'),
+      backgroundColor: ok ? AppColors.success : AppColors.error,
+      behavior: SnackBarBehavior.floating,
+    ));
+  }
+
+  Future<void> _exportPdf(ReportData d) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final ps = PrintService();
+      await ps.loadSettings();
+      final bytes = await ReportExport.pdfBytes(d, _printOpts, restaurant: ps.restaurantName);
+      final name = 'Sales_Report_${DateFormat('yyyy-MM-dd').format(d.from)}'
+          '${d.from == d.to ? '' : '_to_${DateFormat('yyyy-MM-dd').format(d.to)}'}.pdf';
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Save report as PDF',
+        fileName: name,
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+      );
+      if (path == null) return; // cancelled
+      final saved = await ReportExport.savePdf(bytes, path);
+      messenger.showSnackBar(SnackBar(content: Text('PDF saved: $saved'), backgroundColor: AppColors.success, behavior: SnackBarBehavior.floating));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('PDF export failed: $e'), backgroundColor: AppColors.error, behavior: SnackBarBehavior.floating));
+    }
   }
 
   Widget _hourChart(ReportData d) {
@@ -880,7 +979,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                   width: 40,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(value: share.clamp(0, 1).toDouble(), minHeight: 5, backgroundColor: AppColors.surfaceAlt, valueColor: const AlwaysStoppedAnimation(AppColors.info)),
+                    child: LinearProgressIndicator(value: share.clamp(0, 1).toDouble(), minHeight: 5, backgroundColor: AppColors.bgAlt, valueColor: const AlwaysStoppedAnimation(AppColors.info)),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -962,7 +1061,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                         width: 130,
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(value: share.clamp(0, 1).toDouble(), minHeight: 8, backgroundColor: AppColors.surfaceAlt, valueColor: const AlwaysStoppedAnimation(AppColors.info)),
+                          child: LinearProgressIndicator(value: share.clamp(0, 1).toDouble(), minHeight: 8, backgroundColor: AppColors.bgAlt, valueColor: const AlwaysStoppedAnimation(AppColors.info)),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -991,6 +1090,233 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
         const SizedBox(height: 4),
         Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: AppColors.textTertiary)),
       ]),
+    );
+  }
+}
+
+/// "Print / PDF" dialog: choose what goes on the printout — e.g. only
+/// item name + qty for selected categories — then print on the bill
+/// printer or save an A4 PDF.
+class _ReportPrintDialog extends StatefulWidget {
+  final ReportData data;
+  final ReportPrintOptions options;
+  final Future<void> Function() onPrint;
+  final Future<void> Function() onPdf;
+  const _ReportPrintDialog({required this.data, required this.options, required this.onPrint, required this.onPdf});
+
+  @override
+  State<_ReportPrintDialog> createState() => _ReportPrintDialogState();
+}
+
+class _ReportPrintDialogState extends State<_ReportPrintDialog> {
+  bool _working = false;
+  ReportPrintOptions get o => widget.options;
+
+  Future<void> _run(Future<void> Function() f) async {
+    setState(() => _working = true);
+    try {
+      await f();
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Widget _section(String title, List<Widget> children) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title.toUpperCase(), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1, color: AppColors.textTertiary)),
+          const SizedBox(height: 8),
+          ...children,
+        ]),
+      );
+
+  Widget _check(String label, bool value, ValueChanged<bool> onChanged, {String? hint, bool enabled = true}) => InkWell(
+        onTap: enabled ? () => setState(() => onChanged(!value)) : null,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            SizedBox(
+              width: 32,
+              height: 28,
+              child: Checkbox(
+                value: value,
+                onChanged: enabled ? (v) => setState(() => onChanged(v ?? false)) : null,
+                activeColor: AppColors.primary,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: enabled ? AppColors.textPrimary : AppColors.textDisabled)),
+                if (hint != null) Text(hint, style: const TextStyle(fontSize: 11, color: AppColors.textTertiary)),
+              ]),
+            ),
+          ]),
+        ),
+      );
+
+  Widget _preset(String label, IconData icon, VoidCallback onTap) => Expanded(
+        child: OutlinedButton.icon(
+          onPressed: () => setState(onTap),
+          icon: Icon(icon, size: 16, color: AppColors.primary),
+          label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary)),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            side: const BorderSide(color: AppColors.primary),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final cats = widget.data.categories;
+    final nothing = !o.summary && !o.payments && !o.takenBy && !o.dayWise && !o.categories && !o.items && !o.bills;
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 680),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          // Header
+          Container(
+            padding: const EdgeInsets.fromLTRB(22, 18, 12, 14),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.divider))),
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(10)),
+                child: const Icon(Icons.print_outlined, color: AppColors.primary, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Print / Export Report', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  Text(ReportExport.rangeLabel(widget.data), style: const TextStyle(fontSize: 12, color: AppColors.textTertiary)),
+                ]),
+              ),
+              IconButton(onPressed: _working ? null : () => Navigator.pop(context), icon: const Icon(Icons.close, size: 20)),
+            ]),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _section('Quick presets', [
+                  Row(children: [
+                    _preset('Item name + Qty only', Icons.format_list_numbered, o.presetItemQty),
+                    const SizedBox(width: 10),
+                    _preset('Full day-end report', Icons.summarize_outlined, o.presetFull),
+                  ]),
+                ]),
+                LayoutBuilder(builder: (ctx, c) {
+                  final left = _section('Include', [
+                    _check('Summary', o.summary, (v) => o.summary = v, hint: 'Bills, net sales, discount, tax'),
+                    _check('Payment mode', o.payments, (v) => o.payments = v, hint: 'Cash / UPI / Card totals'),
+                    _check('Order taken by', o.takenBy, (v) => o.takenBy = v, hint: 'POS counter vs each captain'),
+                    _check('Day-wise', o.dayWise, (v) => o.dayWise = v, hint: 'For multi-day reports', enabled: widget.data.byDay.length > 1),
+                    _check('Category-wise', o.categories, (v) => o.categories = v),
+                    _check('Item-wise', o.items, (v) => o.items = v, hint: 'Which item sold how much'),
+                    _check('Bill list', o.bills, (v) => o.bills = v, hint: 'Every bill with amount'),
+                  ]);
+                  final right = _section('Item list columns', [
+                    _check('Item name', true, (_) {}, hint: 'Always printed', enabled: false),
+                    _check('Qty sold', o.itemQty, (v) => o.itemQty = v, enabled: o.items),
+                    _check('Average rate', o.itemRate, (v) => o.itemRate = v, enabled: o.items),
+                    _check('Amount', o.itemAmount, (v) => o.itemAmount = v, enabled: o.items),
+                    const Divider(height: 18),
+                    _check('Group by category', o.groupByCategory, (v) => o.groupByCategory = v, enabled: o.items),
+                    _check('Show variants (Half / Full…)', o.showVariants, (v) => o.showVariants = v, enabled: o.items),
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      const Text('Sort by', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+                      const SizedBox(width: 10),
+                      for (final s in const [('qty', 'Qty'), ('name', 'Name'), ('amount', 'Amount')])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(s.$2, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: o.sortItems == s.$1 ? Colors.white : AppColors.textSecondary)),
+                            selected: o.sortItems == s.$1,
+                            selectedColor: AppColors.primary,
+                            showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: o.items ? (_) => setState(() => o.sortItems = s.$1) : null,
+                          ),
+                        ),
+                    ]),
+                  ]);
+                  if (c.maxWidth < 560) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [left, right]);
+                  return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: left),
+                    const SizedBox(width: 24),
+                    Expanded(child: right),
+                  ]);
+                }),
+                if (cats.isNotEmpty)
+                  _section('Categories', [
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      FilterChip(
+                        label: const Text('All', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        selected: o.onlyCategories.isEmpty,
+                        selectedColor: AppColors.primaryLight,
+                        checkmarkColor: AppColors.primary,
+                        onSelected: (_) => setState(() => o.onlyCategories.clear()),
+                      ),
+                      for (final c in cats)
+                        FilterChip(
+                          label: Text('${c.name} (${fmtQty(c.qty)})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          selected: o.onlyCategories.contains(c.name),
+                          selectedColor: AppColors.primaryLight,
+                          checkmarkColor: AppColors.primary,
+                          onSelected: (v) => setState(() => v ? o.onlyCategories.add(c.name) : o.onlyCategories.remove(c.name)),
+                        ),
+                    ]),
+                    const SizedBox(height: 4),
+                    const Text('Pick one or more (e.g. only Pizza) — applies to category & item lists.',
+                        style: TextStyle(fontSize: 11, color: AppColors.textTertiary)),
+                  ]),
+              ]),
+            ),
+          ),
+          // Actions
+          Container(
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
+            decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.divider))),
+            child: Row(children: [
+              if (nothing)
+                const Expanded(child: Text('Select at least one section', style: TextStyle(fontSize: 12, color: AppColors.error)))
+              else
+                const Spacer(),
+              OutlinedButton.icon(
+                onPressed: (_working || nothing) ? null : () => _run(widget.onPdf),
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                label: const Text('Save PDF', style: TextStyle(fontWeight: FontWeight.w700)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.textPrimary,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ElevatedButton.icon(
+                onPressed: (_working || nothing) ? null : () => _run(widget.onPrint),
+                icon: _working
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.print, size: 18, color: Colors.white),
+                label: const Text('Print on bill printer', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }

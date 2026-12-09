@@ -4,7 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/order_model.dart';
 import '../providers/order_provider.dart';
-import '../theme/app_theme.dart';
+import '../theme/design_system.dart';
 
 class LiveViewScreen extends StatefulWidget {
   const LiveViewScreen({super.key});
@@ -280,7 +280,16 @@ class _LiveViewScreenState extends State<LiveViewScreen> {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
+            // BUGFIX: detect rupee prefix and use the Material icon
+            // (RupeeAmount) so the value doesn't render as `?` on Windows.
+            value.contains('\u20B9')
+                ? RupeeAmount(
+                    amount: value.replaceAll('\u20B9', '').trim(),
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  )
+                : Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textTertiary, fontWeight: FontWeight.w500)),
           ]),
         ),
@@ -295,16 +304,11 @@ class _LiveViewScreenState extends State<LiveViewScreen> {
         : order.type == OrderType.delivery
             ? AppColors.info
             : AppColors.warning;
-    final typeBg = order.type == OrderType.dineIn
-        ? AppColors.primaryLight
-        : order.type == OrderType.delivery
-            ? AppColors.infoLight
-            : AppColors.warningLight;
     final typeIcon = order.type == OrderType.dineIn
-        ? Icons.restaurant_menu
+        ? Icons.restaurant_menu_rounded
         : order.type == OrderType.delivery
-            ? Icons.delivery_dining
-            : Icons.shopping_bag_outlined;
+            ? Icons.delivery_dining_rounded
+            : Icons.shopping_bag_rounded;
     final timeStr = DateFormat('hh:mm a').format(order.createdAt);
     final mins = DateTime.now().difference(order.createdAt).inMinutes;
     final isLate = mins > 30;
@@ -314,51 +318,79 @@ class _LiveViewScreenState extends State<LiveViewScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.sm,
+        border: Border.all(color: isLate ? AppColors.errorLight : AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: isLate ? AppColors.brand.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Header strip
+          // Header strip with gradient
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
             decoration: BoxDecoration(
-              color: typeBg,
+              gradient: LinearGradient(
+                colors: [typeColor.withValues(alpha: 0.18), typeColor.withValues(alpha: 0.06)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+              border: Border(bottom: BorderSide(color: typeColor.withValues(alpha: 0.2))),
             ),
             child: Row(children: [
-              Icon(typeIcon, size: 18, color: typeColor),
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [typeColor, typeColor.withValues(alpha: 0.85)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Icon(typeIcon, size: 14, color: Colors.white),
+              ),
               const SizedBox(width: 8),
               Text(
                 typeLabel.toUpperCase(),
-                style: TextStyle(color: typeColor, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 0.5),
+                style: TextStyle(color: typeColor, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 0.5),
               ),
               const Spacer(),
               if (isLate) ...[
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
-                    color: AppColors.error,
+                    gradient: const LinearGradient(colors: [AppColors.brand, AppColors.brandDarker]),
                     borderRadius: BorderRadius.circular(5),
+                    boxShadow: [BoxShadow(color: AppColors.brand.withValues(alpha: 0.4), blurRadius: 4, offset: const Offset(0, 1))],
                   ),
-                  child: const Text('LATE', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: const [
+                    Icon(Icons.warning_amber_rounded, size: 10, color: Colors.white),
+                    SizedBox(width: 3),
+                    Text('LATE', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.3)),
+                  ]),
                 ),
                 const SizedBox(width: 7),
               ],
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.7),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: typeColor.withValues(alpha: 0.3)),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.access_time, size: 13, color: isLate ? AppColors.error : AppColors.textSecondary),
+                  Icon(Icons.access_time_rounded, size: 12, color: isLate ? AppColors.brand : typeColor),
                   const SizedBox(width: 4),
                   Text(
                     '${mins}m',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: isLate ? AppColors.error : AppColors.textSecondary),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: isLate ? AppColors.brand : typeColor, letterSpacing: 0.2),
                   ),
                 ]),
               ),
@@ -371,19 +403,19 @@ class _LiveViewScreenState extends State<LiveViewScreen> {
               // Table or order info
               if (order.tableLabel != null)
                 Row(children: [
-                  const Icon(Icons.table_restaurant, size: 17, color: AppColors.textSecondary),
+                  const Icon(Icons.table_restaurant_rounded, size: 17, color: AppColors.textSecondary),
                   const SizedBox(width: 7),
-                  Text('Table: ${order.tableLabel}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                  Text('Table: ${order.tableLabel}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
                   const Spacer(),
-                  Text(timeStr, style: const TextStyle(fontSize: 12, color: AppColors.textTertiary)),
+                  Text(timeStr, style: const TextStyle(fontSize: 12, color: AppColors.textTertiary, fontWeight: FontWeight.w600)),
                 ])
               else
                 Row(children: [
                   Icon(typeIcon, size: 17, color: AppColors.textSecondary),
                   const SizedBox(width: 7),
-                  Text(order.customer?.name.isNotEmpty == true ? order.customer!.name : typeLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                  Text(order.customer?.name.isNotEmpty == true ? order.customer!.name : typeLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
                   const Spacer(),
-                  Text(timeStr, style: const TextStyle(fontSize: 12, color: AppColors.textTertiary)),
+                  Text(timeStr, style: const TextStyle(fontSize: 12, color: AppColors.textTertiary, fontWeight: FontWeight.w600)),
                 ]),
               const SizedBox(height: 12),
               // Items count badge
@@ -395,7 +427,7 @@ class _LiveViewScreenState extends State<LiveViewScreen> {
                 ),
                 child: Text(
                   '${order.items.length} items',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
                 ),
               ),
               const SizedBox(height: 12),
@@ -417,7 +449,7 @@ class _LiveViewScreenState extends State<LiveViewScreen> {
                   ),
                   Text(
                     'x${item.quantity}',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
                   ),
                 ]),
               )),
@@ -426,7 +458,7 @@ class _LiveViewScreenState extends State<LiveViewScreen> {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     '+${order.items.length - 5} more items...',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textTertiary, fontStyle: FontStyle.italic),
+                    style: const TextStyle(fontSize: 12, color: AppColors.textTertiary, fontStyle: FontStyle.italic, fontWeight: FontWeight.w500),
                   ),
                 ),
               const SizedBox(height: 14),
@@ -434,11 +466,13 @@ class _LiveViewScreenState extends State<LiveViewScreen> {
               const SizedBox(height: 14),
               // Total
               Row(children: [
-                const Text('Total', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+                const Text('Total', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
                 const Spacer(),
-                Text(
-                  '\u20B9${order.total.toStringAsFixed(0)}',
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.success),
+                RupeeAmount(
+                  amount: order.total.toStringAsFixed(0),
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.success,
                 ),
               ]),
             ]),

@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../models/table_model.dart';
-import '../theme/app_theme.dart';
+import '../theme/design_system.dart';
 
 class TableCard extends StatefulWidget {
   final TableItem table;
@@ -20,19 +20,26 @@ class TableCard extends StatefulWidget {
 class _TableCardState extends State<TableCard> {
   bool _isHovered = false;
 
-  // Premium status palette — Petpooja-style flat colors
+  // Premium status palette — Petpooja-style flat colors.
+  //
+  // BUGFIX: 'running' and 'runningKOT' both render as YELLOW now.
+  // Previously 'running' was infoLight (light blue) and 'runningKOT'
+  // was light yellow — the cashier saw a confusing colour swap every
+  // time the captain / POS toggled between states. Both labels
+  // ("RUNNING" / "KOT") still differ so the data layer can tell them
+  // apart for filtering, but the visual is now uniform.
   ({Color bg, Color border, Color text, String label}) _palette() {
     switch (widget.table.status) {
       case TableStatus.blank:
         return (bg: const Color(0xFFE6E6E6), border: const Color(0xFFD0D5DD), text: AppColors.textPrimary, label: 'EMPTY');
       case TableStatus.running:
-        return (bg: const Color(0xFFBBDEFB), border: const Color(0xFF1976D2), text: const Color(0xFF0D47A1), label: 'RUNNING');
-      case TableStatus.printed:
-        return (bg: const Color(0xFFC8E6C9), border: const Color(0xFF43A047), text: const Color(0xFF1B5E20), label: 'BILLED');
-      case TableStatus.paid:
-        return (bg: const Color(0xFFE0E0E0), border: const Color(0xFF9E9E9E), text: const Color(0xFF424242), label: 'PAID');
+        return (bg: const Color(0xFFFFF59D), border: const Color(0xFFFBC02D), text: const Color(0xFF5D4037), label: 'RUNNING');
       case TableStatus.runningKOT:
         return (bg: const Color(0xFFFFF59D), border: const Color(0xFFFBC02D), text: const Color(0xFF5D4037), label: 'KOT');
+      case TableStatus.printed:
+        return (bg: AppColors.successLight, border: AppColors.success, text: AppColors.successDark, label: 'BILLED');
+      case TableStatus.paid:
+        return (bg: AppColors.border, border: const Color(0xFF9E9E9E), text: const Color(0xFF424242), label: 'PAID');
     }
   }
 
@@ -174,14 +181,11 @@ class _TableCardState extends State<TableCard> {
                           // Amount - bigger
                           FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Text(
-                              '\u20B9${widget.table.amount.toStringAsFixed(2)}',
-                              style: TextStyle(
-                                fontSize: 16 * scale,
-                                fontWeight: FontWeight.w800,
-                                color: p.text,
-                                letterSpacing: 0.2,
-                              ),
+                            child: RupeeAmount(
+                              amount: widget.table.amount.toStringAsFixed(2),
+                              fontSize: 16 * scale,
+                              fontWeight: FontWeight.w800,
+                              color: p.text,
                             ),
                           ),
                         ],
@@ -259,12 +263,12 @@ class _TableCardState extends State<TableCard> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFF1A1D26), width: 1.2),
+              border: Border.all(color: AppColors.textPrimary, width: 1.2),
               boxShadow: [
                 BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 8, offset: const Offset(0, 2)),
               ],
             ),
-            child: Icon(icon, size: (18 * scale).clamp(18.0, 24.0), color: const Color(0xFF1A1D26)),
+            child: Icon(icon, size: (18 * scale).clamp(18.0, 24.0), color: AppColors.textPrimary),
           ),
         ),
       ),
